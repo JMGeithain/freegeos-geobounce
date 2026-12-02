@@ -1,0 +1,42 @@
+GEOBOUNCE 1.0 FöR FREEGEOS
+==========================
+
+Der rote Ball springt durch Ziegelwelten - nach dem Vorbild von "Bounce"
+auf den Nokia-Handys und dem Nokia Communicator. Alle Ringe durchspringen,
+dann îffnet sich der Ausgang.
+
+INSTALLATION
+  geobounc.geo (oder geobouncec.geo, die FehlerprÅf-Version) in den Ordner
+  WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und im
+  GeoManager "GeoBounce" îffnen.
+
+TASTEN
+  Pfeil links/rechts       rollen (auch A/D oder 4/6)
+  Pfeil hoch, Leertaste    springen, gedrÅckt halten = weiterhÅpfen
+  P, Esc                   Pause
+  Eingabe                  weiter
+  F2                       neues Spiel
+  F1                       Hilfe
+  Mausklick ins Feld       Start / weiter
+
+SPIELELEMENTE
+  Ring          einsammeln (500 Punkte), wird grau
+  Ausgang       vergittert, bis alle Ringe da sind (5000 Punkte)
+  Dornen        kosten einen Ball
+  Stachelkugel  wandert hin und her, kostet einen Ball
+  Kristall      RÅckkehrpunkt (500 Punkte)
+  Extraball     ein Ball mehr (1000 Punkte)
+  Sprungfeder   wirft den Ball hoch
+
+LEVEL
+  1 Erste Schritte   2 Treppauf   3 Dornengarten   4 Federhaus
+  5 Stachelkugeln    6 TunnelgÑnge   7 Hoch hinaus   8 Finale
+
+MENöS
+  Datei      Info Åber GeoBounce
+  Spiel      Neues Spiel, Level von vorn, Pause, Level wÑhlen
+  Optionen   Ton an, 16 Farben / Echtfarben
+
+GEOS.INI  [GeoBounce]  Level, Ton, Farben, RekordHoch, RekordTief
+
+2026 (c) by Mîllerjaner - Johannes Mîller, Syhra

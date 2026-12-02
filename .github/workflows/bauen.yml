@@ -1,0 +1,66 @@
+# Baut GeoBounce mit dem FreeGEOS-SDK (bluewaysw/pcgeos, CI-latest) und
+# Open Watcom 2 (Snapshot 2020-12-01) unter Linux und prueft, dass jedes
+# Level mit der echten Spielphysik schaffbar ist.
+name: Bauen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Level pruefen (gcc, Breitensuche mit der Spielphysik)
+        run: |
+          python3 tools/make_levels.py
+          git diff --exit-code GeoBounc/blevels.goh
+          cd test
+          python3 mklevels.py
+          gcc -O2 -o solve solve.c
+          ./solve
+
+      - name: Open Watcom und FreeGEOS-SDK holen
+        run: |
+          mkdir -p $HOME/watcom
+          curl -sSL https://github.com/open-watcom/open-watcom-v2/releases/download/2020-12-01-Build/ow-snapshot.tar.gz | tar xz -C $HOME/watcom
+          git clone --depth 1 https://github.com/bluewaysw/pcgeos.git $HOME/pcgeos
+          curl -sSL -o $HOME/sdk.zip https://github.com/bluewaysw/pcgeos/releases/download/CI-latest/pcgeos-sdk.zip
+          mkdir -p $HOME/sdk && unzip -q $HOME/sdk.zip -d $HOME/sdk
+          cp -rn $HOME/sdk/Installed/Include $HOME/sdk/Installed/Library $HOME/sdk/Installed/Driver $HOME/pcgeos/Installed/
+
+      - name: Umgebung setzen
+        run: |
+          echo "WATCOM=$HOME/watcom" >> $GITHUB_ENV
+          echo "INCLUDE=$HOME/watcom/lh" >> $GITHUB_ENV
+          echo "ROOT_DIR=$HOME/pcgeos" >> $GITHUB_ENV
+          echo "LOCAL_ROOT=$HOME/pcgeos/Local" >> $GITHUB_ENV
+          echo "$HOME/pcgeos/bin" >> $GITHUB_PATH
+          echo "$HOME/watcom/binl64" >> $GITHUB_PATH
+
+      - name: SDK-Werkzeuge bauen (pmake, goc, glue ...)
+        run: |
+          cd $ROOT_DIR/Tools/pmake/pmake && wmake install
+          cd $ROOT_DIR/Installed/Tools && pmake install
+
+      - name: GeoBounce bauen
+        run: |
+          mkdir -p $LOCAL_ROOT/Appl
+          cp -r GeoBounc $LOCAL_ROOT/Appl/GeoBounc
+          cd $LOCAL_ROOT/Appl/GeoBounc
+          mkmf
+          pmake depend
+          pmake geobouncec.geo | tee build-ec.log
+          pmake geobounc.geo | tee build-nc.log
+          grep -h "warnings" build-ec.log build-nc.log
+          ls -la *.geo
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geobounce-geo
+          path: |
+            ${{ env.LOCAL_ROOT }}/Appl/GeoBounc/geobounc.geo
+            ${{ env.LOCAL_ROOT }}/Appl/GeoBounc/geobouncec.geo

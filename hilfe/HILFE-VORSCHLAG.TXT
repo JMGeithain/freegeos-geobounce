@@ -1,0 +1,40 @@
+GeoBounce - Vorschlag fuer die Hilfe (in GeoWrite setzen, Kontext "TOC")
+=====================================================================
+
+GeoBounce
+Der rote Ball springt durch Ziegelwelten - wie "Bounce" auf den alten
+Nokia-Handys und dem Nokia Communicator.
+
+Ziel
+Spring durch alle goldenen Ringe eines Levels. Sobald der letzte Ring
+grau ist, oeffnet sich das Gitter am Ausgang. Roll hinein - geschafft!
+
+Steuerung
+  Pfeil links / rechts     rollen
+  Pfeil hoch, Leertaste    springen (gedrueckt halten: weiterhuepfen)
+  P oder Esc               Pause
+  Eingabe                  weiter, wenn ein Kasten erscheint
+  F2                       neues Spiel
+Statt der Pfeile gehen auch A, D, W oder der Ziffernblock (4, 6, 8).
+
+Was im Level wartet
+  Ring          500 Punkte
+  Kristall      merkt sich die Stelle - nach einem Missgeschick geht es
+                hier weiter (500 Punkte)
+  Extraball     ein Ball mehr (1000 Punkte)
+  Sprungfeder   wirft den Ball weit nach oben
+  Dornen        kosten einen Ball
+  Stachelkugel  wandert hin und her - nicht beruehren!
+  Ausgang       5000 Punkte
+
+Baelle
+Du startest mit drei Baellen. Sind alle verbraucht, beginnt das Level mit
+drei neuen Baellen von vorn.
+
+Level waehlen
+Jedes erreichte Level bleibt freigeschaltet: Spiel > Level waehlen.
+
+Optionen
+  Ton an               Klaenge ein/aus
+  16 Farben            fuer VGA-Treiber mit 16 Farben
+  Echtfarben (RGB)     fuer 256 Farben und mehr
