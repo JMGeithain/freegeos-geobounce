@@ -108,10 +108,6 @@
 @class GBContentClass, VisContentClass;
 @endc;
 
-@class GBAboutDialogClass, GenInteractionClass;
-    @message void MSG_META_KBD_CHAR(word character, word flags, word state);
-@endc;
-
 @class GBFieldClass, VisClass;
     @message void MSG_GB_TICK();
     @message void MSG_GB_KEY(word character, word flags, word state);
@@ -205,7 +201,7 @@
 }
 
 /* Info-Fenster wie bei GeoMoorhuhn lite, Rechner und Metronom */
-@object GBAboutDialogClass GBAboutDialog = {
+@object GenInteractionClass GBAboutDialog = {
     GI_visMoniker = "Info \237ber GeoBounce";
     GI_comp = @GBAboutLine1, @GBAboutLine2, @GBAboutLogoGlyph,
               @GBAboutLine4, @GBAboutLine5, @GBAboutOK;
@@ -220,6 +216,7 @@
 @object GenGlyphClass GBAboutLine5 = { GI_visMoniker = "Johannes M\x9aller, Syhra"; }
 @object GenTriggerClass GBAboutOK = {
     GI_visMoniker = "OK";
+    GI_kbdAccelerator = @specificUI ESC;
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     HINT_DEFAULT_DEFAULT_ACTION;
@@ -547,8 +544,7 @@ PlaySnd(word snd)
     SoundExit();
     InitFileWriteInteger(INI_CAT, "Level", sMaxLevel);
     InitFileWriteInteger(INI_CAT, "Ton", sSound);
-    InitFileWriteInteger(INI_CAT, "Farben", sRgb);
-    InitFileWriteInteger(INI_CAT, "RekordHoch", (word) (sRecord >> 16));
+    InitFileWriteInteger(INI_CAT, "Farben", sRgb);    InitFileWriteInteger(INI_CAT, "RekordHoch", (word) (sRecord >> 16));
     InitFileWriteInteger(INI_CAT, "RekordTief", (word) sRecord);
     InitFileCommit();
     MemUnlock(OptrToHandle(@StrLevelNames));    MemUnlock(OptrToHandle(@StrLevel));
@@ -1097,8 +1093,7 @@ PaintHud(void)
 static void
 RedrawHud(void)
 {
-    GStateHandle gs = @call GBHud::MSG_VIS_VUP_CREATE_GSTATE();
-    GStateHandle keep = curGs;
+    GStateHandle gs = @call GBHud::MSG_VIS_VUP_CREATE_GSTATE();    GStateHandle keep = curGs;
     if (!gs) return;
     curGs = gs;    PaintHud();
     GrDestroyState(gs);
@@ -1627,15 +1622,4 @@ HandleEvents(word ev)
     @send GBView::MSG_META_GRAB_FOCUS_EXCL();
     if (sPaused) SetPause(FALSE);
     else if (sState != ST_PLAY && sState != ST_DYING) Continue();
-}
-
-/* ESC schliesst ausschliesslich den modalen Info-Dialog. */
-@method GBAboutDialogClass, MSG_META_KBD_CHAR
-{
-    if (((character >> 8) == CS_CONTROL) &&
-        ((byte) character == VC_ESCAPE) && (flags & CF_FIRST_PRESS)) {
-        @send GBAboutDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
-        return;
-    }
-    @callsuper();
 }
