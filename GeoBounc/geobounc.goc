@@ -182,6 +182,7 @@
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @GBGameMenu, @GBOptMenu, @GBHudView, @GBView,
               @GBAboutDialog;
+    HINT_PRIMARY_NO_FILE_MENU;
     HINT_SIZE_WINDOW_AS_DESIRED;
     HINT_DISPLAY_NOT_RESIZABLE;
     ATTR_GEN_DISPLAY_NOT_MAXIMIZABLE;
@@ -272,7 +273,7 @@
 
 @object GenTriggerClass GBExitTrigger = {
     GI_visMoniker = "Beende GeoBounce        F3";
-    GTI_destination = @GBPrimary;
+    GTI_destination = @GBApp;
     GTI_actionMsg = MSG_META_QUIT;
 }
 
