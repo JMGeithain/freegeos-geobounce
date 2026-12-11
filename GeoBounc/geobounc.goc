@@ -108,6 +108,10 @@
 @class GBContentClass, VisContentClass;
 @endc;
 
+@class GBAboutDialogClass, GenInteractionClass;
+    @message void MSG_META_KBD_CHAR(word character, word flags, word state);
+@endc;
+
 @class GBFieldClass, VisClass;
     @message void MSG_GB_TICK();
     @message void MSG_GB_KEY(word character, word flags, word state);
@@ -201,7 +205,7 @@
 }
 
 /* Info-Fenster wie bei GeoMoorhuhn lite, Rechner und Metronom */
-@object GenInteractionClass GBAboutDialog = {
+@object GBAboutDialogClass GBAboutDialog = {
     GI_visMoniker = "Info \237ber GeoBounce";
     GI_comp = @GBAboutLine1, @GBAboutLine2, @GBAboutLogoGlyph,
               @GBAboutLine4, @GBAboutLine5, @GBAboutOK;
@@ -547,8 +551,7 @@ PlaySnd(word snd)
     InitFileWriteInteger(INI_CAT, "RekordHoch", (word) (sRecord >> 16));
     InitFileWriteInteger(INI_CAT, "RekordTief", (word) sRecord);
     InitFileCommit();
-    MemUnlock(OptrToHandle(@StrLevelNames));
-    MemUnlock(OptrToHandle(@StrLevel));
+    MemUnlock(OptrToHandle(@StrLevelNames));    MemUnlock(OptrToHandle(@StrLevel));
     return @callsuper();
 }
 
@@ -1097,8 +1100,7 @@ RedrawHud(void)
     GStateHandle gs = @call GBHud::MSG_VIS_VUP_CREATE_GSTATE();
     GStateHandle keep = curGs;
     if (!gs) return;
-    curGs = gs;
-    PaintHud();
+    curGs = gs;    PaintHud();
     GrDestroyState(gs);
     curGs = keep;
 }
@@ -1625,4 +1627,15 @@ HandleEvents(word ev)
     @send GBView::MSG_META_GRAB_FOCUS_EXCL();
     if (sPaused) SetPause(FALSE);
     else if (sState != ST_PLAY && sState != ST_DYING) Continue();
+}
+
+/* ESC schliesst ausschliesslich den modalen Info-Dialog. */
+@method GBAboutDialogClass, MSG_META_KBD_CHAR
+{
+    if (((character >> 8) == CS_CONTROL) &&
+        ((byte) character == VC_ESCAPE) && (flags & CF_FIRST_PRESS)) {
+        @send GBAboutDialog::MSG_GEN_GUP_INTERACTION_COMMAND(IC_DISMISS);
+        return;
+    }
+    @callsuper();
 }
