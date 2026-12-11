@@ -273,7 +273,7 @@
 @object GenItemClass GBL8 = { GI_visMoniker = '8', "8  Finale";         GII_identifier = 7; }
 
 @object GenTriggerClass GBExitTrigger = {
-    GI_visMoniker = "Beende GeoBounce        F3";
+    GI_visMoniker = 'B', "Beende GeoBounce        F3";
     GTI_destination = @GBApp;
     GTI_actionMsg = MSG_META_QUIT;
 }
