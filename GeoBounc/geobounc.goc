@@ -180,7 +180,7 @@
 
 @object GenPrimaryClass GBPrimary = {
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
-    GI_comp = @GBFileMenu, @GBGameMenu, @GBOptMenu, @GBHudView, @GBView,
+    GI_comp = @GBGameMenu, @GBOptMenu, @GBHudView, @GBView,
               @GBAboutDialog;
     HINT_SIZE_WINDOW_AS_DESIRED;
     HINT_DISPLAY_NOT_RESIZABLE;
@@ -190,13 +190,7 @@
     ATTR_GEN_HELP_CONTEXT = "TOC";
 }
 
-/* ---------- Datei (Beenden fuegt die UI selbst an) ---------- */
-
-@object GenInteractionClass GBFileMenu = {
-    GI_comp = @GBInfoTrigger;
-    GII_visibility = GIV_POPUP;
-    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
-}
+/* ---------- Info-Fenster ---------- */
 
 @object GenTriggerClass GBInfoTrigger = {
     GI_visMoniker = 'I', "Info \237ber GeoBounce";
@@ -230,8 +224,8 @@
 
 @object GenInteractionClass GBGameMenu = {
     GI_visMoniker = 'S', "Spiel";
-    GI_comp = @GBNewTrigger, @GBRestartTrigger, @GBPauseTrigger,
-              @GBLevelMenu;
+    GI_comp = @GBInfoTrigger, @GBNewTrigger, @GBRestartTrigger, @GBPauseTrigger,
+              @GBLevelMenu, @GBExitTrigger;
     GII_visibility = GIV_POPUP;
 }
 
@@ -275,6 +269,12 @@
 @object GenItemClass GBL6 = { GI_visMoniker = '6', "6  Tunnelg\212nge"; GII_identifier = 5; }
 @object GenItemClass GBL7 = { GI_visMoniker = '7', "7  Hoch hinaus";    GII_identifier = 6; }
 @object GenItemClass GBL8 = { GI_visMoniker = '8', "8  Finale";         GII_identifier = 7; }
+
+@object GenTriggerClass GBExitTrigger = {
+    GI_visMoniker = "Beende GeoBounce        F3";
+    GTI_destination = @GBPrimary;
+    GTI_actionMsg = MSG_META_QUIT;
+}
 
 /* ---------- Optionen ---------- */
 
