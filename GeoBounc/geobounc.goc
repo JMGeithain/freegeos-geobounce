@@ -215,8 +215,7 @@
 @object GenGlyphClass GBAboutLine4 = { GI_visMoniker = "2026 \xa9 by M\x9allerjaner"; }
 @object GenGlyphClass GBAboutLine5 = { GI_visMoniker = "Johannes M\x9aller, Syhra"; }
 @object GenTriggerClass GBAboutOK = {
-    GI_visMoniker = "OK";
-    GI_kbdAccelerator = @specificUI ESCAPE;
+    GI_visMoniker = VMO_CANCEL, "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
     HINT_SEEK_REPLY_BAR;
     HINT_DEFAULT_DEFAULT_ACTION;
