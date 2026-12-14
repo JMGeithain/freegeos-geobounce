@@ -19,6 +19,27 @@
  *
  ***********************************************************************/
 
+/* So liest sich diese Datei:
+ * 1. Konstanten, Klassen und die Oberflaeche als @object-Baeume
+ *    (Menues, Anzeige oben, Spielfeld-Ansicht). Die eigentliche
+ *    Physik und die Levelkarte stehen in blogic.h, die Leveltexte
+ *    in blevels.goh; hier wohnen Darstellung und Ablauf.
+ * 2. Globaler Zustand, Klaenge und der Prozess (Start/Ende,
+ *    Einstellungen aus der GEOS.INI).
+ * 3. Zeichnen: Farben, Kacheln, Ball, Kasten, Anzeige (HUD) und
+ *    das Neuzeichnen nur geaenderter Ausschnitte.
+ * 4. Ablauf: Timer, Levelstart, Ereignisse eines Physikschritts.
+ * 5. Methoden der Anzeige und des Spielfelds; der eigentliche
+ *    Spielablauf beginnt bei MSG_GB_TICK, die Eingabe bei
+ *    MSG_GB_KEY und MSG_META_START_SELECT.
+ * Nachrichten (MSG_...) sind der GEOS-Weg, Objekte anzusprechen:
+ * @method definiert einen Empfaenger, @call ruft sofort auf und
+ * wartet auf die Antwort, @send stellt die Nachricht nur in die
+ * Warteschlange, @callsuper reicht an die Oberklasse weiter. */
+/* Einbindungen: stdapp bringt die Standard-Anwendungsklassen,
+ * helpCC die Hilfe-Anbindung; timer, input, initfile und sound
+ * sind die C-Schnittstellen fuer Timer, Tastaturflags, GEOS.INI
+ * und Musik. string.h wird fuer die Textbausteine gebraucht. */
 @include <stdapp.goh>
 @include <Objects/helpCC.goh>
 #include <timer.h>
@@ -31,15 +52,25 @@
  *              Konstanten
  ***********************************************************************/
 
+/* Anzeige oben (HUD): 480 Punkte breit wie das Spielfeld,
+ * 26 Punkte hoch. HELP_FILE ist der Name der Hilfedatei,
+ * INI_CAT der Abschnitt in der GEOS.INI fuer Level, Ton,
+ * Farben und Rekord. */
 #define HUD_W       480
 #define HUD_H       26
 #define HELP_FILE   "GeoBounce Hilfe"
 #define INI_CAT     "GeoBounce"
 
+/* Farbmodus: COL_16 = feste 16-Farben-Palette, COL_RGB =
+ * Echtfarben. START_LIVES: ein neues Spiel beginnt mit
+ * drei Baellen. */
 #define COL_16      0
 #define COL_RGB     1
 #define START_LIVES 3
 
+/* Spielzustand sState: genau einer dieser Werte gilt immer.
+ * ST_PLAY ist der laufende Betrieb, alle anderen zeigen den
+ * Kasten oder den Knall und warten bzw. laufen von selbst ab. */
 /* Spielzustand */
 #define ST_READY    0           /* Level-Anfang: Kasten, wartet auf Taste */
 #define ST_PLAY     1
@@ -48,8 +79,13 @@
 #define ST_OVER     4           /* keine Baelle mehr */
 #define ST_WON      5           /* alle Level geschafft */
 
+/* So viele Ticks (Physikschritte, nominal 60 je Sekunde, also
+ * gut 0,8 s) dauert die Knall-Animation nach einem Treffer,
+ * bevor der Ball am Rueckkehrpunkt wieder erscheint. */
 #define DIE_TICKS   48
 
+/* Klangnummern: Index in sndTab und hSnd weiter unten.
+ * NUM_SND ist zugleich die Anzahl der Klaenge. */
 /* Klaenge */
 #define SND_JUMP    0
 #define SND_RING    1
@@ -61,6 +97,10 @@
 #define SND_SPRING  7
 #define NUM_SND     8
 
+/* Logische Farben: Die Zeichenroutinen nennen nur diese
+ * Nummern; colTab weiter unten liefert dazu den Palettenindex
+ * fuer 16 Farben und die RGB-Werte fuer Echtfarben. So muss
+ * keine Zeichenroutine den Farbmodus selbst kennen. */
 /* logische Farben: Index fuer 16 Farben, dazu RGB */
 #define CL_SKY      0
 #define CL_BRICK    1
@@ -93,6 +133,11 @@
 #define CL_BLACK    28
 #define CL_BRICKS   29
 
+/* blogic.h enthaelt die reine Spiellogik in C: Kachelarten
+ * (T_...), Eingabebits (IN_...), Ereignisbits (EV_...), die
+ * Karte gMap, Ball, Gegner, Kamera und StepBall. blevels.goh
+ * bringt die acht Level als Text-Chunks (Level1 bis Level8)
+ * samt Levelnamen in die Ressource LevelData. */
 #include "blogic.h"
 @include "blevels.goh"
 
@@ -100,14 +145,29 @@
  *              Klassen
  ***********************************************************************/
 
+/* Eigene Klassen. GBProcessClass ist der Anwendungsprozess:
+ * er empfaengt Start/Ende, die Ton-Einstellung aus dem Menue
+ * (GEN_BOOLEAN_GROUP_APPLY_MSG ist die Nachricht, die eine
+ * GenBooleanGroup beim Umschalten schickt) und Spielklaenge,
+ * damit die Musik im Prozess-Thread laeuft, nicht im Fenster. */
 @class GBProcessClass, GenProcessClass;
     @message void MSG_GB_SOUND(word snd);
     @message (GEN_BOOLEAN_GROUP_APPLY_MSG) MSG_GB_SET_SOUND;
 @endc;
 
+/* GBContentClass ist der Inhalt der Spielfeld-Ansicht; er
+ * faengt Tastatur und Fokusverlust ab und reicht sie ans
+ * Spielfeld weiter (siehe Methoden weiter unten). */
 @class GBContentClass, VisContentClass;
 @endc;
 
+/* GBFieldClass ist das Spielfeld selbst, so gross wie die
+ * groesste Welt. Seine Nachrichten: TICK vom Timer, KEY von
+ * der Tastatur, NEW_GAME/RESTART/PAUSE aus dem Menue,
+ * FOCUS_LOST, RESCROLL nach dem Oeffnen des Fensters sowie
+ * SET_LEVEL und SET_COLORS aus den Auswahlgruppen (dort
+ * liefert GEN_ITEM_GROUP_APPLY_MSG die gewaehlte Kennung als
+ * 'selection'). */
 @class GBFieldClass, VisClass;
     @message void MSG_GB_TICK();
     @message void MSG_GB_KEY(word character, word flags, word state);
@@ -120,9 +180,14 @@
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_GB_SET_COLORS;
 @endc;
 
+/* GBHudClass zeichnet nur die Anzeige oben (Baelle, Ringe,
+ * Level, Punkte); sie braucht keine eigenen Nachrichten. */
 @class GBHudClass, VisClass;
 @endc;
 
+/* Klassendeklarationen fuer den Ressourcen-Compiler.
+ * neverSaved beim Prozess: Sein Zustand wird nicht in eine
+ * State-Datei gerettet; Einstellungen stehen in der GEOS.INI. */
 @classdecl GBProcessClass, neverSaved;
 @classdecl GBContentClass;
 @classdecl GBFieldClass;
@@ -132,6 +197,11 @@
  *              Programmsymbol, Texte
  ***********************************************************************/
 
+/* AppResource: das Anwendungsobjekt selbst. GI_visMoniker
+ * listet Text- und Bildsymbole in den Groessen, die der
+ * GeoManager je nach Ansicht waehlt; GI_comp ist das
+ * Hauptfenster. Die gcnList meldet das Fenster beim System
+ * an (Fensterliste), ATTR_GEN_HELP_FILE nennt die Hilfedatei. */
 @start AppResource;
 
 @object GenApplicationClass GBApp = {
@@ -147,11 +217,16 @@
 
 @end AppResource;
 
+/* Programmsymbole und Info-Logo als Datenressource; die
+ * Moniker darin werden oben in der Liste referenziert. */
 @start ICONRESOURCE, data;
 @include "bicon.goh"
 @include "blogo.goh"
 @end ICONRESOURCE;
 
+/* Alle sichtbaren Texte als eigene Ressource, damit sie im
+ * ResEdit uebersetzbar sind, ohne das Programm neu zu bauen.
+ * Die @chunk-Texte werden spaeter ueber STR(...) gelesen. */
 @start StringsUI, data;
 
 /* Alle sichtbaren Texte - im ResEdit uebersetzbar.
@@ -178,6 +253,11 @@
 
 @start Interface;
 
+/* Hauptfenster: Kinder sind die beiden Menues, die Anzeige
+ * oben, die Spielfeld-Ansicht und der Info-Dialog.
+ * GA_KBD_SEARCH_PATH laesst Tastaturkuerzel im Fenster
+ * suchen; kein Datei-Menue, feste Groesse, nicht maximierbar,
+ * zentriert. ATTR_GEN_HELP_CONTEXT waehlt die Hilfeseite. */
 @object GenPrimaryClass GBPrimary = {
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @GBGameMenu, @GBOptMenu, @GBHudView, @GBView,
@@ -193,6 +273,9 @@
 
 /* ---------- Info-Fenster ---------- */
 
+/* Menuepunkt 'Info ueber GeoBounce': schickt dem Dialog
+ * MSG_GEN_INTERACTION_INITIATE, also 'zeige dich'. Die
+ * Taste vor dem Text ('I') ist das unterstrichene Kuerzel. */
 @object GenTriggerClass GBInfoTrigger = {
     GI_visMoniker = 'I', "Info \237ber GeoBounce";
     GTI_destination = @GBAboutDialog;
@@ -201,6 +284,9 @@
 }
 
 /* Info-Fenster wie bei GeoMoorhuhn lite, Rechner und Metronom */
+/* Info-Dialog: GIV_DIALOG macht ihn zu einem eigenen Fenster,
+ * GIA_MODAL sperrt das Hauptfenster, solange er offen ist,
+ * GIA_NOT_USER_INITIATABLE versteckt ihn ausserhalb des Menues. */
 @object GenInteractionClass GBAboutDialog = {
     GI_visMoniker = "Info \237ber GeoBounce";
     GI_comp = @GBAboutLine1, @GBAboutLine2, @GBAboutLogoGlyph,
@@ -209,6 +295,10 @@
     GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
+/* Nur Anzeigezeilen (Glyphs) und der OK-Knopf; VMO_CANCEL
+ * liefert das Standard-Symbol, GA_SIGNAL_INTERACTION_COMPLETE
+ * schliesst den Dialog, HINT_DEFAULT_DEFAULT_ACTION macht OK
+ * zur Eingabetaste. */
 @object GenGlyphClass GBAboutLine1 = { GI_visMoniker = "GeoBounce"; }
 @object GenGlyphClass GBAboutLine2 = { GI_visMoniker = "Version 1.0"; }
 @object GenGlyphClass GBAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
@@ -223,6 +313,9 @@
 
 /* ---------- Spiel ---------- */
 
+/* Menue 'Spiel' als Aufklappmenue (GIV_POPUP). Die Punkte
+ * schicken ihre Nachricht direkt ans Spielfeld (GBField),
+ * Beenden ans Anwendungsobjekt. */
 @object GenInteractionClass GBGameMenu = {
     GI_visMoniker = 'S', "Spiel";
     GI_comp = @GBInfoTrigger, @GBNewTrigger, @GBRestartTrigger, @GBPauseTrigger,
@@ -230,6 +323,9 @@
     GII_visibility = GIV_POPUP;
 }
 
+/* Neues Spiel: MSG_GB_NEW_GAME ans Spielfeld; die Action-Data
+ * 0 wird von der Methode nicht ausgewertet, das Spiel startet
+ * immer in Level 1. */
 @object GenTriggerClass GBNewTrigger = {
     GI_visMoniker = 'N', "Neues Spiel";
     GTI_destination = @GBField;
@@ -237,18 +333,22 @@
     ATTR_GEN_TRIGGER_ACTION_DATA = 0;
 }
 
+/* Level von vorn: MSG_GB_RESTART; ob Punkte und Baelle
+ * bleiben, entscheidet die Methode je nach Zustand. */
 @object GenTriggerClass GBRestartTrigger = {
     GI_visMoniker = 'v', "Level von vorn";
     GTI_destination = @GBField;
     GTI_actionMsg = MSG_GB_RESTART;
 }
 
+/* Pause umschalten: MSG_GB_PAUSE; dieselbe Wirkung wie P. */
 @object GenTriggerClass GBPauseTrigger = {
     GI_visMoniker = 'P', "Pause (P)";
     GTI_destination = @GBField;
     GTI_actionMsg = MSG_GB_PAUSE;
 }
 
+/* Untermenue 'Level waehlen' mit der Auswahlgruppe darunter. */
 @object GenInteractionClass GBLevelMenu = {
     GI_visMoniker = 'L', "Level w\212hlen";
     GI_comp = @GBLevelList;
@@ -256,6 +356,10 @@
 }
 
 /* Kennung = Level - 1; noch nicht erreichte Level sind ausgegraut */
+/* Auswahlgruppe der Level: GIGI_selection ist der anfangs
+ * gewaehlte Eintrag, Ziel und Nachricht bekommen beim
+ * Anklicken die Kennung (Level minus 1) als 'selection'.
+ * Nicht erreichte Level graut UpdateLevelMenu aus. */
 @object GenItemGroupClass GBLevelList = {
     GI_comp = @GBL1, @GBL2, @GBL3, @GBL4, @GBL5, @GBL6, @GBL7, @GBL8;
     GIGI_selection = 0;
@@ -271,6 +375,8 @@
 @object GenItemClass GBL7 = { GI_visMoniker = '7', "7  Hoch hinaus";    GII_identifier = 6; }
 @object GenItemClass GBL8 = { GI_visMoniker = '8', "8  Finale";         GII_identifier = 7; }
 
+/* Beenden: MSG_META_QUIT ans Anwendungsobjekt; F3 steht nur
+ * als Hinweis im Text, das Kuerzel ist das 'B'. */
 @object GenTriggerClass GBExitTrigger = {
     GI_visMoniker = 'B', "Beende GeoBounce        F3";
     GTI_destination = @GBApp;
@@ -279,12 +385,16 @@
 
 /* ---------- Optionen ---------- */
 
+/* Menue 'Optionen' mit Ton-Schalter und Farbwahl. */
 @object GenInteractionClass GBOptMenu = {
     GI_visMoniker = 'O', "Optionen";
     GI_comp = @GBSoundGroup, @GBColorGroup;
     GII_visibility = GIV_POPUP;
 }
 
+/* Ton an/aus als Boolean-Gruppe: Anfangs ist Bit 1 gesetzt
+ * (Ton an); die Nachricht geht an den Prozess ('process'),
+ * weil dort die Musik verwaltet wird. */
 @object GenBooleanGroupClass GBSoundGroup = {
     GI_comp = @GBSoundBool;
     GBGI_selectedBooleans = 1;
@@ -296,6 +406,8 @@
     GBI_identifier = 1;
 }
 
+/* Farbwahl als Untergruppe im Menue; die Auswahlgruppe
+ * darunter meldet COL_16 oder COL_RGB ans Spielfeld. */
 @object GenInteractionClass GBColorGroup = {
     GI_comp = @GBColorList;
     GII_visibility = GIV_SUB_GROUP;
@@ -317,6 +429,9 @@
 
 /* ---------- Anzeige oben: Baelle, Ringe, Level, Punkte ---------- */
 
+/* Ansicht der Anzeige oben: zeigt den HUD-Inhalt, nimmt nie
+ * den Fokus (GVI_attrs = 0) und darf weder groesser noch
+ * kleiner als ihr Inhalt werden; feste Groesse HUD_W x HUD_H. */
 @object GenViewClass GBHudView = {
     GVI_content = @GBHudContent;
     GVI_attrs = 0;                          /* nimmt nie den Fokus */
@@ -330,6 +445,11 @@
 
 /* ---------- Spielfeld: zeigt 480 x 288 der Welt, scrollt mit ---------- */
 
+/* Spielfeld-Ansicht: zeigt VIEW_W x VIEW_H Punkte (480 x 288)
+ * der viel groesseren Welt und scrollt ohne sichtbare
+ * Bildlaufleisten. GVA_FOCUSABLE plus GVA_SEND_ALL_KBD_CHARS
+ * sorgt dafuer, dass alle Tasten ankommen; HINT_DEFAULT_FOCUS
+ * und TARGET machen sie zum Anfangsempfaenger der Tastatur. */
 @object GenViewClass GBView = {
     GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GVI_content = @GBContent;
@@ -344,6 +464,11 @@
 
 @end Interface;
 
+/* Inhalte der beiden Ansichten: Jede GenView zeigt einen
+ * VisContent, dessen Kind das eigentliche Zeichenobjekt ist
+ * (GBHud bzw. GBField). Die Objekte selbst sind leer, weil
+ * ihr gesamter Zustand in den globalen Variablen steht und
+ * Groesse und Zeichnen die Methoden liefern. */
 @start Content;
 
 @object VisContentClass GBHudContent = {
@@ -366,6 +491,12 @@
  *              Zustand
  ***********************************************************************/
 
+/* Globaler Spielzustand dieser Datei. sLevel ist das laufende
+ * Level (0-basiert), sMaxLevel das hoechste erreichte und
+ * damit im Menue freigeschaltete. sState siehe ST_... oben,
+ * sPaused ist die Pause darueber, sRgb und sSound die beiden
+ * Optionen, sRecord der Rekord und sNewRecord, ob er in
+ * diesem Spiel gerade gefallen ist. */
 static word    sLevel;              /* 0 .. NUM_LEVELS-1 */
 static word    sMaxLevel;           /* hoechstes erreichtes Level */
 static byte    sState = ST_READY;
@@ -374,14 +505,26 @@ static byte    sRgb = 1;
 static byte    sSound = 1;
 static dword   sRecord;
 static Boolean sNewRecord;
+/* Gerade gedrueckte Richtungstasten als IN_...-Bits; die
+ * Physik liest sie jeden Tick. sAnim zaehlt die Ticks im
+ * aktuellen Zustand (vor allem die Knall-Animation). */
 static word    sKeys;               /* IN_LEFT | IN_RIGHT | IN_JUMP */
 static word    sAnim;               /* Ticks im Zustand */
 
+/* Timer-Verwaltung: sTimerPending sagt, ob ein MSG_GB_TICK
+ * unterwegs ist, damit nie zwei Timer gleichzeitig laufen.
+ * sTimer und sTimerId identifizieren ihn zum Anhalten,
+ * sLast ist der Timerstand des letzten Ticks (fuer dt). */
 static Boolean sTimerPending;
 static TimerHandle sTimer;
 static word    sTimerId;
 static dword   sLast;
 
+/* Was zuletzt auf dem Schirm stand: Ball- und Gegnerpositionen
+ * in Weltpunkten, ob der Ball sichtbar war, welche Kamera-
+ * ecke die Ansicht zeigt (-1 = noch keine, erzwingt Scrollen)
+ * und ob der Kasten gemalt ist. Daraus entstehen die kleinen
+ * Neuzeichnungs-Rechtecke statt Vollbild pro Tick. */
 /* zuletzt gezeichnet */
 static sword   drawnBX, drawnBY;
 static Boolean ballShown;
@@ -389,18 +532,35 @@ static sword   drawnEX[MAX_ENEMY], drawnEY[MAX_ENEMY];
 static sword   shownCamX = -1, shownCamY = -1;
 static Boolean boxShown;
 
+/* curGs ist der GState (Zeichenzustand: Farben, Schrift,
+ * Clip, Ursprung), in den die Zeichenroutinen gerade malen;
+ * wer ihn setzt, raeumt ihn auch wieder ab. orgX/orgY ist der
+ * Fensterursprung des Spielfelds, um Welt- in Fenster-
+ * koordinaten umzurechnen. */
 static GStateHandle curGs;
 static sword   orgX, orgY;
 
+/* Speicher-Handles der acht geladenen Klaenge; NullHandle
+ * heisst: dieser Klang konnte nicht angelegt werden und
+ * bleibt stumm. Nur der Prozess fasst sie an. */
 /* Klang (Prozess-Thread) */
 static MemHandle hSnd[NUM_SND];
 
+/* STR loest einen Chunk-Verweis (@StrLevel usw.) in einen
+ * Zeiger auf den Text auf. Gueltig bleibt er, weil die
+ * Ressourcen beim Start gesperrt (MemLock) werden. */
 #define STR(o)  ((char *) LMemDeref(o))
 
 /***********************************************************************
  *              Klang
  ***********************************************************************/
 
+/* Klangdaten als Notenfolgen fuer das GEOS-Soundsystem:
+ * ChangeEnvelope waehlt das Instrument, VoiceOn/Off die Note
+ * mit Lautstaerke, DeltaTick die Dauer in Sound-Ticks,
+ * GE_END_OF_SONG beendet. Die acht Folgen sind bewusst kurz:
+ * Sprung, Ring, Extraball, Kristall, Tod, Level geschafft,
+ * Ausgang offen, Feder. */
 static const word sndJump[] = {
     ChangeEnvelope(0, IP_WOODBLOCK, IT_STANDARD_TABLE),
     VoiceOn(0, MIDDLE_G, DYNAMIC_MF), DeltaTick(3), VoiceOff(0),
@@ -460,14 +620,22 @@ static const word sndSpring[] = {
     General(GE_END_OF_SONG)
 };
 
+/* Reihenfolge wie die SND_...-Nummern oben; SoundInit laedt
+ * daraus die abspielbaren Klaenge. */
 static const word * const sndTab[NUM_SND] = {
     sndJump, sndRing, sndLife, sndCheck, sndDie, sndDone, sndOpen, sndSpring
 };
 
 static void
+/* Alle Klaenge beim Programmstart anlegen.
+ * Nutzt sndTab, schreibt die Handles nach hSnd; schlaegt
+ * einer fehl, bleibt sein Handle NullHandle und PlaySnd
+ * ueberspringt ihn spaeter. Keine Rueckgabe. */
 SoundInit(void)
 {
     word i;
+    /* Jeden Klang einzeln beim Soundsystem registrieren; die 1
+     * ist die Zahl der Stimmen, die er belegen darf. */
     for (i = 0; i < NUM_SND; i++) {
         if (SoundAllocMusic(sndTab[i], 1, &hSnd[i]) != SOUND_ERROR_NO_ERRORS) {
             hSnd[i] = NullHandle;
@@ -476,6 +644,8 @@ SoundInit(void)
 }
 
 static void
+/* Beim Beenden alle Klaenge stoppen und freigeben.
+ * Liest und loescht hSnd; danach ist kein Handle mehr gueltig. */
 SoundExit(void)
 {
     word i;
@@ -489,13 +659,22 @@ SoundExit(void)
 }
 
 static void
+/* Einen Klang abspielen (Nummer snd, SND_...).
+ * Tut nichts bei Ton aus, ungueltiger Nummer oder fehlendem
+ * Handle. Veraendert nur den Soundzustand, keine Spiellogik. */
 PlaySnd(word snd)
 {
     word i;
+    /* Frueh raus: Ton aus, Nummer ausserhalb der Tabelle oder
+     * Klang nicht geladen - dann bleibt es still statt zu krachen. */
     if (!sSound || snd >= NUM_SND || !hSnd[snd]) return;
     for (i = 0; i < NUM_SND; i++) {
         if (hSnd[i]) SoundStopMusic(hSnd[i]);      /* nur eine Stimme */
     }
+    /* Abspielen mit Spiel-Prioritaet; die 8 ist die Lautstaerke-
+     * stufe des Aufrufs, EOSF_UNLOCK gibt den Speicher danach
+     * wieder frei. Vorher wurden alle Klaenge gestoppt, damit
+     * sich nie zwei Melodien ueberlagern. */
     SoundPlayMusic(hSnd[snd], SP_GAME, 8, EOSF_UNLOCK);
 }
 
@@ -503,6 +682,11 @@ PlaySnd(word snd)
  *              Prozess: Start, Ende, Einstellungen
  ***********************************************************************/
 
+/* Programmstart: Einstellungen lesen, Klaenge laden, Fenster
+ * oeffnen lassen und den Anfangszustand herstellen.
+ * Schreibt sMaxLevel, sSound, sRecord und sRgb; endet mit
+ * MSG_GB_SET_LEVEL ans Spielfeld, das Level und Anzeige
+ * aufbaut. @callsuper oeffnet die Oberflaeche. */
 @method GBProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
 {
     DisplayScheme ds;
@@ -510,37 +694,68 @@ PlaySnd(word snd)
     word          w;
     Boolean       colKnown;
 
+    /* Text- und Levelressourcen fuer die ganze Laufzeit sperren,
+     * damit STR(...)-Zeiger gueltig bleiben und nichts ausgelagert
+     * wird, waehrend gezeichnet oder geladen wird. */
     MemLock(OptrToHandle(@StrLevel));       /* Texte fuer die ganze Laufzeit */
     MemLock(OptrToHandle(@StrLevelNames));  /* Level und ihre Namen */
+    /* GEOS.INI lesen: Rueckgabe 0 heisst 'gefunden'. Das erreichte
+     * Level wird nur uebernommen, wenn es ein gueltiges Level ist;
+     * Ton ist ein einfacher An/Aus-Wert. */
     if (!InitFileReadInteger(INI_CAT, "Level", &w) && w < NUM_LEVELS) sMaxLevel = w;
     if (!InitFileReadInteger(INI_CAT, "Ton", &w)) sSound = (w != 0);
+    /* Der Rekord ist 32 Bit breit, die INI speichert aber nur
+     * 16-Bit-Werte; darum Hoch- und Tiefteil getrennt lesen und
+     * wieder zusammensetzen. */
     if (!InitFileReadInteger(INI_CAT, "RekordHoch", &w)) sRecord = (dword) w << 16;
     if (!InitFileReadInteger(INI_CAT, "RekordTief", &w)) sRecord |= w;
+    /* Farbwahl merken, ob sie schon einmal gespeichert wurde;
+     * nur ohne gespeicherte Wahl entscheidet spaeter der Treiber. */
     colKnown = !InitFileReadInteger(INI_CAT, "Farben", &w);
     if (colKnown) sRgb = (w != 0);
     SoundInit();
 
+    /* Erst jetzt die Oberflaeche oeffnen lassen (Oberklasse),
+     * weil danach Menueauswahl und Spielfeld angesprochen werden. */
     @callsuper();
 
     /* Bei 16 Farben (oder weniger) gleich "16 Farben" waehlen */
     if (!colKnown) {
+        /* Anzeigetyp des Treibers erfragen und die Klasse heraus-
+         * schneiden: Nur 256-Farben- und RGB-Treiber bekommen
+         * Echtfarben, alle anderen starten mit 16 Farben. */
         @call GBApp::MSG_GEN_APPLICATION_GET_DISPLAY_SCHEME(&ds);
         dc = (ds.DS_displayType & DT_DISP_CLASS) >> DT_DISP_CLASS_OFFSET;
         if (dc != DC_COLOR_8 && dc != DC_GRAY_8 && dc != DC_CF_RGB) sRgb = 0;
     }
+    /* Menueauswahl an den gelesenen Zustand angleichen (Farbe und
+     * Ton), ohne dass dabei Apply-Nachrichten ausgeloest werden
+     * (FALSE bzw. die 0 als zweites Argument). */
     @call GBColorList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(
                                     sRgb ? COL_RGB : COL_16, FALSE);
     @call GBSoundGroup::MSG_GEN_BOOLEAN_GROUP_SET_GROUP_STATE(sSound ? 1 : 0, 0);
+    /* Mit dem hoechsten erreichten Level starten: Die Nachricht
+     * geht in die Warteschlange (@send), das Fenster ist dann
+     * schon offen, wenn sie ankommt. */
     @send GBField::MSG_GB_SET_LEVEL(sMaxLevel, 0, 0);
 }
 
+/* Programmende: Timer anhalten, Klaenge freigeben,
+ * Einstellungen in die GEOS.INI schreiben und die beim Start
+ * gesperrten Ressourcen wieder loesen. Rueckgabe ist die der
+ * Oberklasse (@callsuper schliesst das Fenster). */
 @method GBProcessClass, MSG_GEN_PROCESS_CLOSE_APPLICATION
 {
+    /* Laeuft noch ein Tick-Timer, ihn stoppen, damit keine
+     * Nachricht an ein schon geschlossenes Spielfeld geht. */
     if (sTimerPending) {
         TimerStop(sTimer, sTimerId);
         sTimerPending = FALSE;
     }
     SoundExit();
+    /* Level, Ton, Farben und Rekord (wieder in Hoch-/Tiefteil
+     * zerlegt) speichern; InitFileCommit schreibt die INI auf
+     * die Platte, statt sie nur im Speicher zu aendern. */
     InitFileWriteInteger(INI_CAT, "Level", sMaxLevel);
     InitFileWriteInteger(INI_CAT, "Ton", sSound);
     InitFileWriteInteger(INI_CAT, "Farben", sRgb);    InitFileWriteInteger(INI_CAT, "RekordHoch", (word) (sRecord >> 16));
@@ -550,11 +765,17 @@ PlaySnd(word snd)
     return @callsuper();
 }
 
+/* Klangwunsch vom Spielfeld: 'snd' ist die SND_...-Nummer.
+ * Laeuft im Prozess, damit die Musik nicht mit dem Fenster-
+ * Thread kollidiert; PlaySnd entscheidet ueber Ton an/aus. */
 @method GBProcessClass, MSG_GB_SOUND
 {
     PlaySnd(snd);
 }
 
+/* Ton-Schalter aus dem Optionen-Menue: Bit 1 der Auswahl
+ * ist 'Ton an'. Schreibt nur sSound; gespeichert wird beim
+ * Beenden. */
 @method GBProcessClass, MSG_GB_SET_SOUND
 {
     sSound = (selectedBooleans & 1) ? 1 : 0;
@@ -564,10 +785,20 @@ PlaySnd(word snd)
  *              Inhalt: Tastatur an das Spielfeld
  ***********************************************************************/
 
+/* Tastatur am Spielfeld-Inhalt: Normale Tasten gehen direkt
+ * als MSG_GB_KEY ans Spielfeld, damit das Spiel sie ohne
+ * Menue-Umweg bekommt. Eingaben sind character, flags
+ * (Druck/Loslassen, Erstanschlag) und state (Umschalttasten). */
 @method GBContentClass, MSG_META_KBD_CHAR
 {
+    /* Reine Umschalttasten (Shift, Strg allein) und alles mit
+     * Alt/Strg gehoert dem System bzw. den Menuekuerzeln und geht
+     * an die Oberklasse; der Rest ist Spieleingabe. */
     if (!(flags & CF_STATE_KEY) &&
         !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
+        /* @call statt @send: Die Taste wird sofort verarbeitet,
+         * damit Druck und Loslassen in der richtigen Reihenfolge und
+         * ohne Warteschlangen-Verzug beim Spiel ankommen. */
         @call GBField::MSG_GB_KEY(character, flags, state);
         return;
     }
@@ -575,12 +806,19 @@ PlaySnd(word snd)
 }
 
 /* Fenster verliert den Fokus: Tasten loslassen, Spiel anhalten */
+/* Fenster verliert den Systemfokus (z. B. anderes Programm
+ * kommt nach vorn): Oberklasse benachrichtigen und dem
+ * Spielfeld MSG_GB_FOCUS_LOST schicken, das Tasten loslaesst
+ * und pausiert. */
 @method GBContentClass, MSG_META_LOST_SYS_FOCUS_EXCL
 {
     @callsuper();
     @send GBField::MSG_GB_FOCUS_LOST();
 }
 
+/* Wie oben, aber fuer den Fokus innerhalb der Anwendung;
+ * beide Wege muessen das Spiel anhalten, sonst rollt der Ball
+ * mit einer 'haengenden' Taste weiter. */
 @method GBContentClass, MSG_META_LOST_FOCUS_EXCL
 {
     @callsuper();
@@ -591,8 +829,15 @@ PlaySnd(word snd)
  *              Zeichnen
  ***********************************************************************/
 
+/* Alle Zeichenroutinen in ein eigenes Codesegment legen,
+ * damit der Rest des Programms nicht mit ihnen im Speicher
+ * konkurriert; am Ende des Abschnitts wird das aufgehoben. */
 #pragma code_seg("DrawCode")
 
+/* Farbtabelle zu den CL_...-Nummern, in derselben Reihenfolge:
+ * Spalte 0 ist der Palettenindex fuer 16 Farben, Spalten 1-3
+ * sind Rot, Gruen, Blau fuer Echtfarben. Die RGB-Werte sind
+ * von Hand gewaehlt; eine Herleitung steht nicht im Code. */
 /* Index (16 Farben), R, G, B */
 static const byte colTab[30][4] = {
     { 11, 0x8C, 0xE0, 0xFA },   /* Himmel */
@@ -628,6 +873,9 @@ static const byte colTab[30][4] = {
 };
 
 static void
+/* Fuellfarbe auf die logische Farbe c setzen.
+ * Liest sRgb und colTab, schreibt in den aktuellen GState
+ * curGs. Alle drei Farb-Helfer folgen demselben Muster. */
 GArea(byte c)
 {
     if (sRgb) GrSetAreaColor(curGs, CF_RGB, colTab[c][1], colTab[c][2], colTab[c][3]);
@@ -635,6 +883,8 @@ GArea(byte c)
 }
 
 static void
+/* Textfarbe auf die logische Farbe c setzen (wie GArea,
+ * aber fuer Schrift statt Flaechen). */
 GText(byte c)
 {
     if (sRgb) GrSetTextColor(curGs, CF_RGB, colTab[c][1], colTab[c][2], colTab[c][3]);
@@ -642,6 +892,8 @@ GText(byte c)
 }
 
 static void
+/* Linienfarbe auf die logische Farbe c setzen (wie GArea,
+ * aber fuer Umrisse und Striche). */
 GLine(byte c)
 {
     if (sRgb) GrSetLineColor(curGs, CF_RGB, colTab[c][1], colTab[c][2], colTab[c][3]);
@@ -649,6 +901,11 @@ GLine(byte c)
 }
 
 static void
+/* Schrift im GState einstellen: URW Sans in 'size' Punkten,
+ * fett oder normal. MakeWWFixed macht aus der ganzen Zahl
+ * die Festkomma-Groesse, die GEOS erwartet; TS_BOLD wird
+ * gesetzt oder ausdruecklich geloescht, damit kein alter
+ * Stil haengen bleibt. */
 Font(word size, Boolean bold)
 {
     GrSetFont(curGs, FID_DTC_URW_SANS, MakeWWFixed(size));
@@ -657,39 +914,60 @@ Font(word size, Boolean bold)
 }
 
 static word
+/* Zahl v als Dezimaltext nach buf schreiben, ohne sprintf.
+ * Rueckgabe ist die Stellenzahl; buf wird nullterminiert.
+ * Der Aufrufer muss genug Platz bereitstellen (max. 10 Stellen). */
 UtoA(dword v, char *buf)
 {
     char t[11];
     word n = 0, i;
+    /* Ziffern von hinten erzeugen: Rest durch 10 ist die letzte
+     * Stelle. Die do-Schleife stellt sicher, dass auch die 0 als
+     * '0' erscheint. */
     do {
         t[n++] = (char) ('0' + v % 10);
         v /= 10;
     } while (v);
+    /* Die verkehrt herum gesammelten Ziffern in Leserichtung
+     * umdrehen und den Text abschliessen. */
     for (i = 0; i < n; i++) buf[i] = t[n - 1 - i];
     buf[n] = 0;
     return n;
 }
 
 static void
+/* Text s (len Zeichen) waagerecht um die Mitte cx zentriert
+ * bei y zeichnen. Die Breite kommt von GEOS (GrTextWidth),
+ * weil sie von Schrift und Groesse im GState abhaengt. */
 TextCentered(sword cx, sword y, const char *s, word len)
 {
     word w = GrTextWidth(curGs, s, len);
     GrDrawText(curGs, cx - (sword) (w / 2), y, s, len);
 }
 
+/* Levelnamen stehen als ein Text mit '|' als Trenner in der
+ * Ressource; Field liefert das n-te Feld und seine Laenge,
+ * ohne den Text zu kopieren oder zu veraendern. */
 /* n-tes Feld aus "a|b|c" */
 static const char *
 Field(const char *s, word n, word *len)
 {
+    /* n Trenner ueberspringen; am Textende anhalten, damit ein
+     * zu grosses n nicht ueber den Puffer hinauslaeuft. */
     while (n && *s) {
         if (*s++ == '|') n--;
     }
+    /* Laenge des gefundenen Feldes bis zum naechsten Trenner
+     * oder Textende zaehlen; zurueck geht der Zeiger aufs Feld. */
     *len = 0;
     while (s[*len] && s[*len] != '|') (*len)++;
     return s;
 }
 
 static void
+/* Vieleck aus n Punkten gefuellt und umrandet zeichnen.
+ * ODD_EVEN ist die Fuellregel fuer sich ueberschneidende
+ * Kanten; genutzt fuer Dornen, Kristall, Stachelkugel, Knall. */
 Poly(const Point *p, word n, byte fill, byte line)
 {
     GArea(fill);
@@ -698,10 +976,15 @@ Poly(const Point *p, word n, byte fill, byte line)
     GrDrawPolygon(curGs, p, n);
 }
 
+/* Eine Kachel Dornen (24 x 24 Punkte) an x,y zeichnen.
+ * dir sagt, wohin die Spitzen zeigen; gezeichnet wird in
+ * Weltkoordinaten in den aktuellen GState. */
 /* Dornen: zwei Spitzen, dir 0 = nach oben, 1 unten, 2 links, 3 rechts */
 static void
 Spikes(sword x, sword y, word dir)
 {
+    /* Grundform: zwei Dreiecke nebeneinander, Spitze oben.
+     * Die Zahlen sind Punkte innerhalb der Kachel (0..23). */
     static const sbyte base[2][3][2] = {
         { { 1, 23 }, { 6, 6 }, { 11, 23 } },
         { { 12, 23 }, { 17, 6 }, { 22, 23 } }
@@ -710,6 +993,9 @@ Spikes(sword x, sword y, word dir)
     word  i, k;
     sword u, v;
 
+    /* Jedes Dreieck in die gewuenschte Richtung drehen: unten
+     * wird y gespiegelt (23 - v), links/rechts tauschen die
+     * Achsen. So gibt es nur eine Grundform statt vier Tabellen. */
     for (k = 0; k < 2; k++) {
         for (i = 0; i < 3; i++) {
             u = base[k][i][0];
@@ -725,6 +1011,9 @@ Spikes(sword x, sword y, word dir)
     }
 }
 
+/* Ball mit Mittelpunkt x,y und Radius r zeichnen: dunkler
+ * Grundkreis, hellerer Kreis leicht versetzt, weisses
+ * Glanzlicht oben links. Auch fuer Extraball und Anzeige. */
 /* Roter Ball mit Glanzlicht; r = Radius */
 static void
 BallAt(sword x, sword y, sword r)
@@ -738,6 +1027,9 @@ BallAt(sword x, sword y, sword r)
 }
 
 static Boolean
+/* Ist die Kachel in Spalte c, Zeile r ein Ausgang?
+ * Prueft zuerst die Kartengrenzen, damit DrawTile auch fuer
+ * Nachbarn ausserhalb der Welt fragen darf. Rueckgabe ja/nein. */
 IsExit(sword c, sword r)
 {
     return (c >= 0 && r >= 0 && c < (sword) gCols && r < (sword) gRows &&
@@ -745,12 +1037,20 @@ IsExit(sword c, sword r)
 }
 
 static void
+/* Eine Kachel der Karte zeichnen (Spalte c, Zeile r).
+ * Liest gMap und ringsLeft, malt in Weltkoordinaten in den
+ * GState. Ausserhalb der Karte wird Himmel gemalt, damit
+ * Randrechtecke keine Loecher lassen. */
 DrawTile(sword c, sword r)
 {
+    /* Kachel in Punkte umrechnen: TILE ist 24, also ist die
+     * linke obere Ecke der Kachel c*24, r*24 in der Welt. */
     sword x = c * TILE, y = r * TILE;
     byte  t;
     Point p[4];
 
+    /* Ausserhalb der geladenen Karte gilt 'leer' (Himmel);
+     * innerhalb entscheidet der T_...-Wert in gMap. */
     if (c < 0 || r < 0 || c >= (sword) gCols || r >= (sword) gRows) {
         t = T_EMPTY;
     } else {
@@ -768,9 +1068,18 @@ DrawTile(sword c, sword r)
         GrFillRect(curGs, x + 3, y + 3, x + TILE - 3, y + TILE - 3);
         return;
     }
+    /* Alles ausser Ziegeln steht vor Himmel: erst die Kachel
+     * mit Himmelsfarbe fuellen, dann das Element darueber malen.
+     * So bleiben keine Reste eines frueheren Zustands stehen. */
     GArea(CL_SKY);
     GrFillRect(curGs, x, y, x + TILE, y + TILE);
+    /* Je nach Kachelart: Ring als Ellipsenring (aussen Gold,
+     * innen wieder Himmel, dann Umrisse), Dornen ueber Spikes,
+     * Kristall als Raute mit Facettenlinien, Extraball als
+     * kleiner Ball mit Plus, Ausgang und Feder unten. */
     switch (t) {
+    /* Ring: gold, solange einzusammeln, grau danach; die innere
+     * Ellipse in Himmelsfarbe macht aus der Scheibe einen Ring. */
     case T_RING:
     case T_RING_DONE:
         GArea(t == T_RING ? CL_RING : CL_RINGOFF);
@@ -785,6 +1094,8 @@ DrawTile(sword c, sword r)
     case T_SPIKE_DOWN:  Spikes(x, y, 1); break;
     case T_SPIKE_LEFT:  Spikes(x, y, 2); break;
     case T_SPIKE_RIGHT: Spikes(x, y, 3); break;
+    /* Kristall als Raute; gelb (CL_CRYSON), sobald er als
+     * Rueckkehrpunkt aktiv ist, sonst rosa. */
     case T_CRYSTAL:
     case T_CRYSTAL_ON:
         p[0].P_x = x + 12; p[0].P_y = y + 2;
@@ -796,16 +1107,24 @@ DrawTile(sword c, sword r)
         GrDrawLine(curGs, x + 9, y + 9, x + 12, y + 5);
         GrDrawLine(curGs, x + 12, y + 2, x + 12, y + 23);
         break;
+    /* Extraball: kleiner Ball mit goldenem Plus oben rechts. */
     case T_LIFE:
         BallAt(x + 12, y + 13, 8);
         GArea(CL_RING);
         GrFillRect(curGs, x + 18, y + 1, x + 20, y + 8);
         GrFillRect(curGs, x + 15, y + 4, x + 23, y + 6);
         break;
+    /* Ausgang: dunkler Rahmen, innen grau mit Gitter, solange
+     * Ringe fehlen (ringsLeft), sonst gruen offen mit Funkeln.
+     * Der Ausgang ist zwei Kacheln hoch; IsExit erkennt, ob
+     * dies das obere Stueck mit Bogen oder das untere ist. */
     case T_EXIT:
         GArea(CL_DOORD);
         GrFillRect(curGs, x + 1, y, x + TILE - 1, y + TILE);
         GArea(ringsLeft ? CL_DOOR : CL_DOOROPEN);
+        /* Steht darueber schon Ausgang, ist dies das untere Stueck
+         * und wird als gerader Schacht gemalt; sonst kommt oben
+         * der Bogen (Ellipse) drauf. */
         if (IsExit(c, r - 1)) {
             GrFillRect(curGs, x + 4, y, x + TILE - 4, y + TILE);
         } else {
@@ -818,6 +1137,9 @@ DrawTile(sword c, sword r)
             GrFillEllipse(curGs, x + 4, y + 3, x + TILE - 4, y + 19);
             GrFillRect(curGs, x + 4, y + 11, x + TILE - 4, y + TILE);
         }
+        /* Noch Ringe offen: zwei Gitterstaebe versperren den Weg.
+         * Alle Ringe da: stattdessen ein weisses Funkeln als Zeichen,
+         * dass der Ausgang offen ist. */
         if (ringsLeft) {
             GArea(CL_DOORD);                    /* Gitter */
             GrFillRect(curGs, x + 8, y + 4, x + 10, y + TILE);
@@ -828,6 +1150,8 @@ DrawTile(sword c, sword r)
             GrFillRect(curGs, x + 9, y + 10, x + 15, y + 12);
         }
         break;
+    /* Sprungfeder: Gestell unten, Zickzack-Linie als Feder
+     * (2 Punkte dick, danach wieder 1) und gruene Platte oben. */
     case T_SPRING:
         GArea(CL_SPRINGD);
         GrFillRect(curGs, x + 2, y + 18, x + TILE - 2, y + TILE);
@@ -843,6 +1167,9 @@ DrawTile(sword c, sword r)
     }
 }
 
+/* Stachelkugel mit Mittelpunkt x,y zeichnen.
+ * Die Sternpunkte sind feste Versaetze um die Mitte
+ * (Radius 11); dunkler Kern und Glanzlicht obendrauf. */
 /* Stachelkugel: Stern mit 8 Zacken */
 static void
 EnemyAt(sword x, sword y)
@@ -855,6 +1182,8 @@ EnemyAt(sword x, sword y)
     Point p[16];
     word  i;
 
+    /* 16 Punkte abwechselnd Spitze und Kerbe ergeben den
+     * 8-zackigen Stern; Poly fuellt und umrandet ihn. */
     for (i = 0; i < 16; i++) {
         p[i].P_x = x + star[i][0];
         p[i].P_y = y + star[i][1];
@@ -866,6 +1195,9 @@ EnemyAt(sword x, sword y)
     GrFillEllipse(curGs, x - 3, y - 3, x, y);
 }
 
+/* Knall-Animation am Ballort x,y; phase ist der Tick seit
+ * dem Treffer (0 bis DIE_TICKS). Aussen oranger Stern,
+ * innen halb so gross gelb. */
 /* Knall: Stern, der waechst und wieder vergeht */
 static void
 BoomAt(sword x, sword y, word phase)
@@ -874,9 +1206,17 @@ BoomAt(sword x, sword y, word phase)
     word  i;
     sword ro, ri;
 
+    /* Aussenradius: erst schnell wachsen (8 plus 2 je Tick bis
+     * Phase 12), dann langsam schrumpfen; unter 10 faellt er
+     * nie, damit der Stern bis zum Schluss sichtbar bleibt.
+     * Die Werte sind von Hand abgestimmt, nicht hergeleitet. */
     ro = (phase < 12) ? 8 + (sword) phase * 2 : 32 - (sword) (phase - 12) / 2;
     if (ro < 10) ro = 10;
     ri = ro / 2;
+    /* 16 Punkte um die Mitte: gerade Indizes aussen, ungerade
+     * innen (halber Radius). cs enthaelt cos/sin der 16
+     * Richtungen in Achteln, damit ohne Fliesskomma gerechnet
+     * werden kann; geteilt wird durch 8. */
     for (i = 0; i < 16; i++) {
         sword rr = (i & 1) ? ri : ro;
         /* 8 Richtungen: cos/sin in 1/8 */
@@ -887,6 +1227,9 @@ BoomAt(sword x, sword y, word phase)
         p[i].P_x = x + rr * cs[i][0] / 8;
         p[i].P_y = y + rr * cs[i][1] / 8;
     }
+    /* Erst den grossen Stern malen, dann alle Punkte auf die
+     * Haelfte zum Mittelpunkt ziehen und den kleinen hellen
+     * Stern darueber legen. */
     Poly(p, 16, CL_BOOM2, CL_BOOM2);
     for (i = 0; i < 16; i++) {
         p[i].P_x = x + (p[i].P_x - x) / 2;
@@ -895,11 +1238,17 @@ BoomAt(sword x, sword y, word phase)
     Poly(p, 16, CL_BOOM1, CL_BOOM1);
 }
 
+/* BOOM_R deckt den groessten Knall (Radius 32 plus Rand) ab
+ * und bestimmt das Neuzeichnungs-Rechteck. BOX_W/BOX_H ist
+ * die Kastengroesse: 330 x 112 Punkte, mittig im Ausschnitt. */
 #define BOOM_R  34                          /* groesster Knall */
 #define BOX_W   330
 #define BOX_H   112
 
 static void
+/* Rechteck des Mitteilungskastens in Weltkoordinaten liefern.
+ * Er haengt an der Kamera (camX/camY), damit er immer mittig
+ * im sichtbaren Ausschnitt steht, egal wo der Ball ist. */
 BoxRect(sword *l, sword *t, sword *r, sword *b)
 {
     *l = camX + (VIEW_W - BOX_W) / 2;
@@ -909,12 +1258,19 @@ BoxRect(sword *l, sword *t, sword *r, sword *b)
 }
 
 static Boolean
+/* Soll der Kasten gerade sichtbar sein? Ja bei Pause und in
+ * den Warte-/Endzustaenden, nein im laufenden Spiel und
+ * waehrend des Knalls. */
 BoxWanted(void)
 {
     return (sPaused || sState == ST_READY || sState == ST_DONE ||
             sState == ST_OVER || sState == ST_WON);
 }
 
+/* Den Kasten mit bis zu drei Zeilen malen: grosse Ueberschrift,
+ * mittlere Zeile (Ringe oder Punkte) und kleiner Hinweis,
+ * welche Taste weiterfuehrt. Liest sPaused, sState, sLevel,
+ * ringsTotal, gScore, sRecord und sNewRecord. */
 /* Kasten mit drei Zeilen */
 static void
 PaintBox(void)
@@ -925,6 +1281,8 @@ PaintBox(void)
     word        n1, n, len;
     char        line2[60];
 
+    /* Kastenrechteck holen und Rahmen plus Innenflaeche als
+     * abgerundete Rechtecke malen (Radius 10 aussen, 8 innen). */
     BoxRect(&l, &t, &r, &b);
     cx = (l + r) / 2;
     GArea(CL_BOXD);
@@ -932,11 +1290,19 @@ PaintBox(void)
     GArea(CL_BOX);
     GrFillRoundRect(curGs, l + 3, t + 3, r - 3, b - 3, 8);
 
+    /* Mittlere Zeile erst einmal leer; je nach Zustand fuellen
+     * die folgenden Zweige Ueberschrift s1, Zeile 2 und Hinweis s3. */
     line2[0] = 0;
+    /* Pause hat Vorrang vor jedem Spielzustand: nur 'Pause' und
+     * der Weiter-Hinweis, keine Punktezeile. */
     if (sPaused) {
         s1 = STR(@StrPause);
         n1 = strlen(s1);
         s3 = STR(@StrPauseKey);
+    /* Levelanfang: 'Level n: Name' aus Textressource, Nummer und
+     * Levelnamen-Feld zusammensetzen (Name auf 40 Zeichen
+     * begrenzt, damit er in den Kasten und in buf passt),
+     * darunter die Ringzahl und der Start-Hinweis. */
     } else if (sState == ST_READY) {
         strcpy(buf, STR(@StrLevel));
         n1 = strlen(buf);
@@ -953,6 +1319,9 @@ PaintBox(void)
         n = strlen(line2);
         UtoA(ringsTotal, line2 + n);
         s3 = STR(@StrStartKey);
+    /* Endzustaende: Ueberschrift je nach Ausgang, darunter
+     * Punkte und - ausser bei geschafftem Level - Rekord oder
+     * 'Neuer Rekord!', darunter der Weiter-Hinweis. */
     } else if (sState == ST_DONE || sState == ST_OVER || sState == ST_WON) {
         if (sState == ST_DONE) s1 = STR(@StrDone);
         else if (sState == ST_WON) s1 = STR(@StrWon);
@@ -975,10 +1344,18 @@ PaintBox(void)
                 UtoA(sRecord, line2 + n);
             }
         }
+        /* Nach geschafftem Level geht es mit Leertaste weiter, nach
+         * Spielende oder Gesamtsieg faengt ein neues Spiel an. */
         s3 = (sState == ST_DONE) ? STR(@StrNextKey) : STR(@StrAgainKey);
+    /* Im laufenden Spiel und beim Knall gibt es keinen Kasten;
+     * PaintBox wird dann gar nicht erst aufgerufen, dies ist nur
+     * die Absicherung. */
     } else {
         return;
     }
+    /* Die drei Zeilen in absteigender Schriftgroesse zentriert
+     * malen: 20 Punkte Ueberschrift, 14 fett Mitte, 12 Hinweis.
+     * Die y-Werte sind Abstaende vom Kastenoberrand. */
     Font(20, TRUE);
     GText(CL_BOXD);
     TextCentered(cx, t + 14, s1, n1);
@@ -989,22 +1366,36 @@ PaintBox(void)
     if (s3) TextCentered(cx, t + 78, s3, strlen(s3));
 }
 
+/* Rechteck l,t,r,b der Welt neu malen: Kacheln, Gegner, Ball
+ * bzw. Knall und Kasten, jeweils nur wenn sie das Rechteck
+ * beruehren. Aktualisiert drawnBX/drawnBY, drawnEX/EY,
+ * ballShown und boxShown als 'jetzt sichtbar'-Stand. */
 /* Ausschnitt (Weltkoordinaten) neu malen; Clip ist schon gesetzt */
 static void
 PaintRect(sword l, sword t, sword r, sword b)
 {
+    /* Betroffene Kachelspalten und -zeilen aus den Rechteck-
+     * kanten bestimmen; r-1 und b-1, weil die rechte/untere
+     * Kante schon zum naechsten Bereich gehoert. */
     sword c, rr, c0 = TileOf(l), c1 = TileOf(r - 1), r0 = TileOf(t), r1 = TileOf(b - 1);
     word  i;
     sword x = BALL_PX(bx), y = BALL_PX(by);
     sword bl, bt, br, bb;
 
+    /* Auf die Kartengrenzen begrenzen, damit DrawTile nicht
+     * unnoetig Himmel ausserhalb der Welt malt. */
     if (c0 < 0) c0 = 0;
     if (r0 < 0) r0 = 0;
     if (c1 >= (sword) gCols) c1 = gCols - 1;
     if (r1 >= (sword) gRows) r1 = gRows - 1;
+    /* Alle Kacheln des Ausschnitts malen; DrawTile entscheidet
+     * je Kachel, was zu sehen ist. */
     for (rr = r0; rr <= r1; rr++) {
         for (c = c0; c <= c1; c++) DrawTile(c, rr);
     }
+    /* Stachelkugeln nur malen, wenn ihr Rahmen (12 Punkte um
+     * die Mitte) das Rechteck beruehrt; ihre Position wird in
+     * jedem Fall als gezeichnet vermerkt. */
     for (i = 0; i < nEnemy; i++) {
         if (OVERLAP(l, t, r, b, en[i].x - 12, en[i].y - 12, en[i].x + 12, en[i].y + 12)) {
             EnemyAt(en[i].x, en[i].y);
@@ -1012,11 +1403,17 @@ PaintRect(sword l, sword t, sword r, sword b)
         drawnEX[i] = en[i].x;
         drawnEY[i] = en[i].y;
     }
+    /* Beim Sterben statt des Balls den Knall malen, aber die
+     * letzten 4 Ticks nicht mehr, damit er vor dem Wieder-
+     * erscheinen schon verschwunden ist. */
     if (sState == ST_DYING) {
         if (OVERLAP(l, t, r, b, x - BOOM_R, y - BOOM_R, x + BOOM_R, y + BOOM_R) &&
             sAnim < DIE_TICKS - 4) {
             BoomAt(x, y, sAnim);
         }
+    /* Sonst den Ball malen, ausser nach geschafftem Level oder
+     * Gesamtsieg, wo er im Ausgang verschwunden ist. BALL_PX
+     * rechnet die Festkomma-Position (1/16 Punkt) in Punkte um. */
     } else if (sState != ST_DONE && sState != ST_WON) {
         if (OVERLAP(l, t, r, b, x - BALL_R - 1, y - BALL_R - 1, x + BALL_R + 1, y + BALL_R + 1)) {
             BallAt(x, y, BALL_R);
@@ -1025,6 +1422,8 @@ PaintRect(sword l, sword t, sword r, sword b)
         drawnBY = y;
         ballShown = TRUE;
     }
+    /* Kasten zuletzt malen, damit er ueber Kacheln und Ball
+     * liegt; aber nur, wenn das Rechteck ihn ueberhaupt trifft. */
     if (BoxWanted()) {
         BoxRect(&bl, &bt, &br, &bb);
         if (OVERLAP(l, t, r, b, bl, bt, br, bb)) PaintBox();
@@ -1032,6 +1431,10 @@ PaintRect(sword l, sword t, sword r, sword b)
     }
 }
 
+/* Wie PaintRect, aber mit eigenem Clip-Rechteck: Der GState
+ * wird gesichert, auf das Rechteck beschnitten, gemalt und
+ * wiederhergestellt. So kann kein Malen ueber den gedachten
+ * Bereich hinauslaufen. Voraussetzung: curGs ist gesetzt. */
 /* Rechteck neu zeichnen, mit Clip */
 static void
 RedrawRect(sword l, sword t, sword r, sword b)
@@ -1042,24 +1445,35 @@ RedrawRect(sword l, sword t, sword r, sword b)
     GrRestoreState(curGs);
 }
 
+/* Anzeige oben (HUD) in ihren eigenen Koordinaten: links
+ * Baelle und Ringe, Mitte Levelname, rechts Punkte. */
 /* ---------- Anzeige oben ---------- */
 
 static void
+/* Anzeige oben komplett malen: Grundflaeche, Ball-Symbol mit
+ * Baellezahl, Ring-Symbol mit restlichen Ringen, Levelnummer
+ * und -name, rechtsbuendig die Punkte. Liest gLives,
+ * ringsLeft, sLevel und gScore; curGs muss gesetzt sein. */
 PaintHud(void)
 {
     char        buf[60];
     word        n, len;
     const char *p;
 
+    /* Erst die ganze Leiste mit der Grundfarbe fuellen, damit
+     * alte Ziffern nicht durchscheinen. */
     GArea(CL_HUD);
     GrFillRect(curGs, 0, 0, HUD_W, HUD_H);
     /* Baelle */
+    /* Baelle: kleiner Ball links, daneben 'x' plus Zahl. */
     BallAt(14, 13, 9);
     Font(14, TRUE);
     GText(CL_HUDTXT);
     buf[0] = 'x';
     n = 1 + UtoA(gLives, buf + 1);
     GrDrawText(curGs, 28, 4, buf, n);
+    /* Ringe: Ellipsenring wie im Spielfeld, innen Grundfarbe,
+     * daneben 'x' plus Zahl der noch fehlenden Ringe. */
     /* Ringe */
     GArea(CL_RING);
     GrFillEllipse(curGs, 70, 2, 80, 24);
@@ -1069,6 +1483,8 @@ PaintHud(void)
     n = 1 + UtoA(ringsLeft, buf + 1);
     GText(CL_HUDTXT);
     GrDrawText(curGs, 86, 4, buf, n);
+    /* Level: 'Level n: Name'; der Name wird auf 30 Zeichen
+     * begrenzt, damit er nicht in die Punkteanzeige laeuft. */
     /* Level */
     strcpy(buf, STR(@StrLevel));
     n = strlen(buf);
@@ -1081,6 +1497,8 @@ PaintHud(void)
     n += len;
     Font(12, TRUE);
     GrDrawText(curGs, 132, 6, buf, n);
+    /* Punkte rechtsbuendig: Textbreite messen und so setzen,
+     * dass er 8 Punkte vor dem rechten Rand endet. */
     /* Punkte, rechtsbuendig */
     strcpy(buf, STR(@StrScore));
     n = strlen(buf);
@@ -1090,8 +1508,14 @@ PaintHud(void)
 }
 
 static void
+/* Anzeige oben von aussen neu malen lassen (ausserhalb ihres
+ * eigenen MSG_VIS_DRAW). Holt sich per MSG_VIS_VUP_CREATE_
+ * GSTATE einen GState von der Ansicht, merkt den bisherigen
+ * curGs und stellt ihn danach wieder her. */
 RedrawHud(void)
 {
+    /* GState fuer die HUD-Ansicht erzeugen; ohne ihn (Fenster
+     * noch nicht offen) einfach nichts tun statt abzustuerzen. */
     GStateHandle gs = @call GBHud::MSG_VIS_VUP_CREATE_GSTATE();    GStateHandle keep = curGs;
     if (!gs) return;
     curGs = gs;    PaintHud();
@@ -1099,8 +1523,15 @@ RedrawHud(void)
     curGs = keep;
 }
 
+/* Direktes Zeichnen ins Spielfeld, wenn GEOS nicht gerade
+ * selbst ein Neuzeichnen verlangt (z. B. pro Tick). BeginDirect
+ * holt den GState und verschiebt den Ursprung auf orgX/orgY,
+ * sodass Weltkoordinaten direkt verwendet werden koennen. */
 /* Direkt zeichnen (ausserhalb von MSG_VIS_DRAW) */
 static Boolean
+/* GState fuers Spielfeld holen und in curGs ablegen.
+ * Rueckgabe FALSE, wenn das Fenster keinen GState hergibt;
+ * dann muss der Aufrufer das Zeichnen auslassen. */
 BeginDirect(void)
 {
     curGs = @call GBField::MSG_VIS_VUP_CREATE_GSTATE();
@@ -1110,16 +1541,26 @@ BeginDirect(void)
 }
 
 static void
+/* GState aus BeginDirect zerstoeren und curGs loeschen,
+ * damit niemand versehentlich in einen toten GState malt. */
 EndDirect(void)
 {
     GrDestroyState(curGs);
     curGs = NullHandle;
 }
 
+/* Ansicht auf die Kamera stellen: MSG_GEN_VIEW_SET_ORIGIN
+ * setzt die linke obere Ecke des sichtbaren Ausschnitts.
+ * GEOS verschiebt das vorhandene Bild selbst und laesst nur
+ * den neu frei gewordenen Streifen zeichnen - das ist der
+ * Grund, warum Scrollen hier fast nichts kostet. */
 /* Ausschnitt an die Kamera bringen (GEOS schiebt das Bild) */
 static void
 ScrollView(void)
 {
+    /* Nur bei wirklicher Kameraaenderung scrollen; shownCamX/Y
+     * merken, was die Ansicht schon zeigt. Die Argumente sind
+     * Zeile vor Spalte und enthalten den Fensterursprung orgX/Y. */
     if (camX != shownCamX || camY != shownCamY) {
         shownCamX = camX;
         shownCamY = camY;
@@ -1127,6 +1568,9 @@ ScrollView(void)
     }
 }
 
+/* Alles Sichtbare neu malen: erst scrollen, dann den ganzen
+ * Ausschnitt und die Anzeige oben. Fuer Levelstart, Farb-
+ * wechsel und Endzustaende; pro Tick waere das zu viel. */
 /* ganzen sichtbaren Ausschnitt neu */
 static void
 RedrawView(void)
@@ -1139,6 +1583,10 @@ RedrawView(void)
     RedrawHud();
 }
 
+/* Bewegten Gegenstand (Ball oder Stachelkugel) von alter
+ * Position ox,oy zur neuen nx,ny neu malen: ein Rechteck um
+ * beide Positionen, beschnitten durch RedrawRect. h ist der
+ * halbe Rahmen um die Mitte (11 Ball, 12 Stachelkugel). */
 /* Altes und neues Bild eines Gegenstands (Mitte, Halbmass h) */
 static void
 RedrawMoved(sword ox, sword oy, sword nx, sword ny, sword h)
@@ -1146,6 +1594,9 @@ RedrawMoved(sword ox, sword oy, sword nx, sword ny, sword h)
     sword l = (ox < nx ? ox : nx) - h, r = (ox > nx ? ox : nx) + h + 1;
     sword t = (oy < ny ? oy : ny) - h, b = (oy > ny ? oy : ny) + h + 1;
 
+    /* Bei grossem Sprung (z. B. nach Rueckkehrpunkt) zwei kleine
+     * Rechtecke statt eines riesigen; sonst genuegt eines, das
+     * alte und neue Lage abdeckt. */
     if (r - l > 4 * h || b - t > 4 * h) {
         RedrawRect(ox - h, oy - h, ox + h + 1, oy + h + 1);
         RedrawRect(nx - h, ny - h, nx + h + 1, ny + h + 1);
@@ -1154,6 +1605,7 @@ RedrawMoved(sword ox, sword oy, sword nx, sword ny, sword h)
     }
 }
 
+/* Ende des Zeichen-Codesegments; ab hier wieder normaler Code. */
 #pragma code_seg()
 
 /***********************************************************************
@@ -1161,8 +1613,14 @@ RedrawMoved(sword ox, sword oy, sword nx, sword ny, sword h)
  ***********************************************************************/
 
 static void
+/* Naechsten Tick anfordern: Ein einmaliger Timer schickt
+ * nach 1 Timer-Tick MSG_GB_TICK ans Spielfeld; der Tick
+ * stellt ihn am Ende neu. sTimerPending verhindert, dass
+ * zwei Timer parallel laufen und das Spiel doppelt schnell wird. */
 ArmTimer(void)
 {
+    /* Nur stellen, wenn keiner unterwegs ist; Handle und Id
+     * merken, damit Close ihn notfalls stoppen kann. */
     if (!sTimerPending) {
         sTimerPending = TRUE;
         sTimer = TimerStart(TIMER_EVENT_ONE_SHOT, @GBField, 1,
@@ -1171,25 +1629,38 @@ ArmTimer(void)
 }
 
 static Boolean
+/* Laeuft das Spiel gerade (Physik oder Knall, nicht Pause)?
+ * Nur dann arbeitet der Tick und stellt den Timer neu. */
 Running(void)
 {
     return !sPaused && (sState == ST_PLAY || sState == ST_DYING);
 }
 
 static void
+/* Klang snd beim Prozess anfordern. @send, weil der Klang
+ * nicht sofort und nicht im Fenster-Thread spielen muss und
+ * der Tick nicht darauf warten darf. */
 Snd(word snd)
 {
     @send process::MSG_GB_SOUND(snd);
 }
 
 static void
+/* Level-Menue an sMaxLevel und sLevel angleichen: erreichte
+ * Level aktiv, spaetere ausgegraut, laufendes Level gewaehlt.
+ * VUM_DELAYED_VIA_UI_QUEUE laesst GEOS das Menue bei
+ * Gelegenheit aktualisieren statt sofort mitten im Tick. */
 UpdateLevelMenu(void)
 {
+    /* Die acht Menueeintraege in ein Feld legen, damit sie in
+     * der Schleife ueber ihren Index angesprochen werden koennen. */
     optr items[NUM_LEVELS], o;
     word i;
 
     items[0] = @GBL1; items[1] = @GBL2; items[2] = @GBL3; items[3] = @GBL4;
     items[4] = @GBL5; items[5] = @GBL6; items[6] = @GBL7; items[7] = @GBL8;
+    /* Jeden Eintrag freischalten oder ausgrauen; danach die
+     * Auswahl auf das laufende Level setzen, ohne Apply-Nachricht. */
     for (i = 0; i < NUM_LEVELS; i++) {
         o = items[i];
         if (i <= sMaxLevel) {
@@ -1202,6 +1673,9 @@ UpdateLevelMenu(void)
 }
 
 static optr
+/* Levelnummer n (0-basiert) auf den Text-Chunk des Levels
+ * abbilden. Alles ab 7 faellt auf Level 8 zurueck; die
+ * Begrenzung auf gueltige Nummern macht StartLevel. */
 LevelChunk(word n)
 {
     switch (n) {
@@ -1216,13 +1690,24 @@ LevelChunk(word n)
     }
 }
 
+/* Level n laden und in den Wartezustand gehen: Karte, Ball
+ * und Kamera stellt LoadLevel aus blogic.h ein; hier kommen
+ * Zustand, Tasten, Animation und Menue dazu, dann wird alles
+ * neu gemalt. Punkte und Baelle bleiben unveraendert. */
 /* Level laden und Startkasten zeigen */
 static void
 StartLevel(word n)
 {
+    /* Nummer auf das letzte Level begrenzen, damit kein
+     * ungueltiger Chunk gelesen wird. */
     if (n >= NUM_LEVELS) n = NUM_LEVELS - 1;
     sLevel = n;
+    /* Leveltext aus der gesperrten Ressource in die Karte
+     * uebernehmen; STR liefert den Zeiger auf den Chunk. */
     LoadLevel(STR(LevelChunk(n)));
+    /* Startzustand: Kasten zeigen, Pause und Tasten zurueck-
+     * setzen, Rekord-Markierung loeschen, Ball als noch nicht
+     * gezeichnet vermerken, Menue und Bild aktualisieren. */
     sState = ST_READY;
     sPaused = FALSE;
     sKeys = 0;
@@ -1234,6 +1719,8 @@ StartLevel(word n)
 }
 
 static void
+/* Neues Spiel ab Level 'level': Punkte auf 0, Baelle auf
+ * START_LIVES, dann wie ein normaler Levelstart. */
 NewGame(word level)
 {
     gScore = 0;
@@ -1241,15 +1728,23 @@ NewGame(word level)
     StartLevel(level);
 }
 
+/* Vom Startkasten ins Spiel wechseln: Zustand ST_PLAY,
+ * Kastenbereich neu malen (damit er verschwindet), Zeitbasis
+ * setzen und Timer starten. */
 /* Kasten weg, Spiel laeuft */
 static void
 Go(void)
 {
     sword l, t, r, b;
 
+    /* Kastenrechteck vor dem Zustandswechsel holen; danach
+     * malt RedrawRect dort die Welt ohne Kasten, weil BoxWanted
+     * im Spielzustand nein sagt. */
     BoxRect(&l, &t, &r, &b);
     sState = ST_PLAY;
     sPaused = FALSE;
+    /* Zeitbasis auf jetzt setzen, damit der erste Tick nicht
+     * die ganze Wartezeit am Kasten als Spielzeit aufholt. */
     sLast = TimerGetCount();
     if (BeginDirect()) {
         RedrawRect(l, t, r, b);
@@ -1260,6 +1755,9 @@ Go(void)
 }
 
 static void
+/* Rekord pruefen: Ist die Punktzahl hoeher, sRecord
+ * uebernehmen und sNewRecord fuer den Kasten setzen.
+ * Gespeichert wird erst beim Beenden. */
 CheckRecord(void)
 {
     if (gScore > sRecord) {
@@ -1269,12 +1767,20 @@ CheckRecord(void)
 }
 
 static void
+/* Pause ein- oder ausschalten. Wirkt nur im laufenden Spiel
+ * oder Knall; malt den Kastenbereich neu (Kasten erscheint
+ * oder verschwindet) und startet beim Weiterlaufen Zeitbasis
+ * und Timer neu, damit die Pausenzeit nicht als Ticks zaehlt. */
 SetPause(Boolean on)
 {
     sword l, t, r, b;
 
+    /* Nichts zu tun, wenn der gewuenschte Zustand schon gilt;
+     * Pause einschalten geht nur, solange wirklich gespielt wird. */
     if (on == sPaused) return;
     if (on && sState != ST_PLAY && sState != ST_DYING) return;
+    /* Zustand wechseln und gedrueckte Tasten vergessen, damit
+     * der Ball nach der Pause nicht von selbst losrollt. */
     sPaused = on;
     sKeys = 0;
     if (BeginDirect()) {
@@ -1282,20 +1788,30 @@ SetPause(Boolean on)
         RedrawRect(l, t, r, b);
         EndDirect();
     }
+    /* Beim Weiterlaufen Zeitbasis neu setzen und Timer stellen;
+     * beim Pausieren laeuft der Timer einmal leer aus, weil der
+     * Tick bei Pause nichts tut und ihn nicht neu stellt. */
     if (!on) {
         sLast = TimerGetCount();
         ArmTimer();
     }
 }
 
+/* Weiter-Taste in einem Kasten-Zustand auswerten: Start,
+ * naechstes Level, Gesamtsieg oder neues Spiel. Liest und
+ * veraendert sState und sLevel; im laufenden Spiel wird
+ * Continue gar nicht aufgerufen. */
 /* Taste in einem Kasten-Zustand: weiter */
 static void
 Continue(void)
 {
     switch (sState) {
+    /* Am Levelanfang startet die Taste das Spiel (Go). */
     case ST_READY:
         Go();
         break;
+    /* Level geschafft: War es das letzte, Rekord pruefen und
+     * Gesamtsieg zeigen; sonst das naechste Level laden. */
     case ST_DONE:
         if (sLevel + 1 >= NUM_LEVELS) {
             CheckRecord();
@@ -1305,6 +1821,8 @@ Continue(void)
             StartLevel(sLevel + 1);
         }
         break;
+    /* Keine Baelle mehr: neues Spiel im selben Level. Nach
+     * Gesamtsieg: neues Spiel von Level 1 an. */
     case ST_OVER:
     case ST_WON:
         NewGame(sState == ST_WON ? 0 : sLevel);
@@ -1312,12 +1830,19 @@ Continue(void)
     }
 }
 
+/* Ereignisbits ev aus StepBall verarbeiten: Zustand wechseln,
+ * Klang anfordern, Anzeige und geaenderte Kacheln neu malen.
+ * EV_DONE und EV_DIE beenden die Verarbeitung sofort, weil
+ * danach der Kasten bzw. der Knall das Bild bestimmt. */
 /* Ereignisse eines Ticks: Klang, Anzeige, Zustand */
 static void
 HandleEvents(word ev)
 {
     word i, r, c;
 
+    /* Ausgang erreicht: Zustand geschafft, naechstes Level
+     * freischalten (falls es eines gibt), Klang, alles neu malen,
+     * Menue aktualisieren. */
     if (ev & EV_DONE) {
         sState = ST_DONE;
         if (sLevel + 1 > sMaxLevel && sLevel + 1 < NUM_LEVELS) sMaxLevel = sLevel + 1;
@@ -1326,6 +1851,9 @@ HandleEvents(word ev)
         UpdateLevelMenu();
         return;
     }
+    /* Treffer: Knall-Zustand mit Animationszaehler 0, einen Ball
+     * abziehen (nicht unter 0), Klang und Anzeige aktualisieren.
+     * Ob es weitergeht, entscheidet der Tick nach DIE_TICKS. */
     if (ev & EV_DIE) {
         sState = ST_DYING;
         sAnim = 0;
@@ -1334,6 +1862,10 @@ HandleEvents(word ev)
         RedrawHud();
         return;
     }
+    /* Letzter Ring: Ausgang oeffnet sich. Klang und alle
+     * Ausgangskacheln der Karte neu malen, damit Gitter durch
+     * offene Tuer ersetzt wird, auch ausserhalb des Ausschnitts
+     * ist das billig, weil der Clip sie wegwirft. */
     if (ev & EV_OPEN) {
         Snd(SND_OPEN);
         if (BeginDirect()) {                    /* alle Ausgaenge oeffnen */
@@ -1346,12 +1878,20 @@ HandleEvents(word ev)
             }
             EndDirect();
         }
+    /* Hohechster restlicher Anlass bestimmt den einen Klang
+     * dieses Ticks: Extraball vor Ring vor Kristall vor Feder
+     * vor Sprung; mehrere Klaenge gleichzeitig gibt es nicht. */
     } else if (ev & EV_LIFE) Snd(SND_LIFE);
     else if (ev & EV_RING) Snd(SND_RING);
     else if (ev & EV_CHECK) Snd(SND_CHECK);
     else if (ev & EV_SPRING) Snd(SND_SPRING);
     else if (ev & EV_JUMP) Snd(SND_JUMP);
+    /* Anzeige oben nur neu malen, wenn Punkte, Ringe oder
+     * Baelle sich geaendert haben. */
     if (ev & (EV_SCORE | EV_RING | EV_LIFE)) RedrawHud();
+    /* Kacheln, die die Physik veraendert hat (Ring grau, Kristall
+     * an, Extraball weg), einzeln neu malen; die Liste dirtyC/R
+     * fuellt blogic.h. Danach Liste leeren, auch ohne GState. */
     if (nDirty && BeginDirect()) {
         for (i = 0; i < nDirty; i++) {
             RedrawRect(dirtyC[i] * TILE, dirtyR[i] * TILE,
@@ -1359,6 +1899,8 @@ HandleEvents(word ev)
         }
         EndDirect();
     }
+    /* Aenderungsliste in jedem Fall zuruecksetzen, damit alte
+     * Kacheln nicht im naechsten Tick noch einmal gemalt werden. */
     nDirty = 0;
 }
 
@@ -1366,11 +1908,19 @@ HandleEvents(word ev)
  *              Anzeige oben
  ***********************************************************************/
 
+/* Groesse der Anzeige oben melden: fest HUD_W x HUD_H.
+ * GEOS fragt das beim Aufbau des Fensters ab. */
 @method GBHudClass, MSG_VIS_RECALC_SIZE
 {
     return MAKE_SIZE_DWORD(HUD_W, HUD_H);
 }
 
+/* Anzeige oben auf GEOS' Verlangen malen. 'gstate' ist der
+ * von GEOS mitgelieferte Zeichenzustand; er wird gesichert,
+ * auf die linke obere Ecke des Objekts verschoben, damit
+ * PaintHud in eigenen Koordinaten (0,0) malen kann, und
+ * danach wiederhergestellt. curGs wird gerettet und zurueck-
+ * gesetzt, weil PaintHud ihn als Ziel benutzt. */
 @method GBHudClass, MSG_VIS_DRAW
 {
     GStateHandle keep = curGs;
@@ -1387,20 +1937,33 @@ HandleEvents(word ev)
  *              Spielfeld
  ***********************************************************************/
 
+/* Groesse des Spielfelds melden: die groesste Welt
+ * (WORLD_W x WORLD_H aus blogic.h), unabhaengig vom Level.
+ * Die Ansicht zeigt davon nur den Kamera-Ausschnitt. */
 @method GBFieldClass, MSG_VIS_RECALC_SIZE
 {
     return MAKE_SIZE_DWORD(WORLD_W, WORLD_H);
 }
 
+/* Spielfeld auf GEOS' Verlangen malen, aber nur den Teil,
+ * den GEOS als beschaedigt meldet (Maskenrechteck). Das ist
+ * beim Scrollen der neu frei gewordene Streifen und beim
+ * Oeffnen der ganze Ausschnitt. */
 @method GBFieldClass, MSG_VIS_DRAW
 {
     Rectangle mb;
 
+    /* Fensterursprung des Spielfelds merken; er wird fuer
+     * direktes Zeichnen und zum Scrollen gebraucht. pself ist
+     * das eigene Objekt, VI_bounds sein Rechteck in der Ansicht. */
     orgX = pself->VI_bounds.R_left;
     orgY = pself->VI_bounds.R_top;
     curGs = gstate;
     GrSaveState(gstate);
     GrApplyTranslation(gstate, MakeWWFixed(orgX), MakeWWFixed(orgY));
+    /* Beschaedigtes Rechteck erfragen und nur dieses malen;
+     * PaintRect bekommt rechte/untere Kante plus 1, weil es mit
+     * ausschliessenden Kanten rechnet. */
     GrGetMaskBounds(gstate, &mb);
     if (mb.R_right > mb.R_left && mb.R_bottom > mb.R_top) {
         PaintRect(mb.R_left, mb.R_top, mb.R_right + 1, mb.R_bottom + 1);
@@ -1409,6 +1972,9 @@ HandleEvents(word ev)
     curGs = NullHandle;
 }
 
+/* Spielfeld wird sichtbar: erst Oberklasse, dann per @send
+ * ein Rescroll anfordern, damit es nach dem Oeffnen des
+ * Fensters ausgefuehrt wird, wenn Ansicht und Fokus bereit sind. */
 /* Fenster ist da: Ausschnitt (nochmal) auf die Kamera stellen */
 @method GBFieldClass, MSG_VIS_OPEN
 {
@@ -1416,50 +1982,75 @@ HandleEvents(word ev)
     @send GBField::MSG_GB_RESCROLL();
 }
 
+/* Ausschnitt zwangsweise auf die Kamera stellen und Fokus
+ * holen. shownCamX = -1 macht die Kamera fuer ScrollView
+ * 'geaendert', auch wenn sie rechnerisch schon stimmt. */
 @method GBFieldClass, MSG_GB_RESCROLL
 {
     shownCamX = -1;
     ScrollView();
+    /* Fenster nach vorn bringen und Tastaturfokus plus Ziel auf
+     * die Spielfeld-Ansicht legen, damit Pfeiltasten sofort
+     * wirken, ohne erst ins Fenster klicken zu muessen. */
     /* Fenster nach vorn, Tastatur gleich ans Spielfeld */
     @call GBPrimary::MSG_GEN_BRING_TO_TOP();
     @call GBView::MSG_META_GRAB_FOCUS_EXCL();
     @call GBView::MSG_META_GRAB_TARGET_EXCL();
 }
 
+/* Level aus dem Menue gewaehlt: 'selection' ist die Kennung
+ * (Level minus 1). Sicherheitshalber auf das erreichte Level
+ * begrenzen und ein neues Spiel dort beginnen. */
 @method GBFieldClass, MSG_GB_SET_LEVEL
 {
     if (selection > sMaxLevel) selection = sMaxLevel;
     NewGame(selection);
 }
 
+/* Menue 'Neues Spiel': immer ab Level 1, Punkte und Baelle
+ * zurueckgesetzt (NewGame). */
 @method GBFieldClass, MSG_GB_NEW_GAME
 {
     NewGame(0);
 }
 
+/* Menue 'Level von vorn': Im laufenden Spiel nur das Level
+ * neu laden (Punkte und Baelle bleiben), nach Spielende oder
+ * Gesamtsieg dagegen ein frisches Spiel im selben Level. */
 @method GBFieldClass, MSG_GB_RESTART
 {
     if (sState == ST_OVER || sState == ST_WON) NewGame(sLevel);
     else StartLevel(sLevel);
 }
 
+/* Menue 'Pause': Pause umschalten; SetPause entscheidet, ob
+ * das im aktuellen Zustand ueberhaupt geht. */
 @method GBFieldClass, MSG_GB_PAUSE
 {
     SetPause(!sPaused);
 }
 
+/* Fokus verloren: gedrueckte Tasten vergessen und im
+ * laufenden Spiel pausieren, damit der Ball nicht unbeaufsichtigt
+ * weiterrollt. Waehrend des Knalls laeuft die Animation weiter. */
 @method GBFieldClass, MSG_GB_FOCUS_LOST
 {
     sKeys = 0;
     if (sState == ST_PLAY) SetPause(TRUE);
 }
 
+/* Farbwahl aus dem Menue: 'selection' ist COL_16 oder COL_RGB.
+ * sRgb setzen und alles neu malen, weil jede Farbe wechselt. */
 @method GBFieldClass, MSG_GB_SET_COLORS
 {
     sRgb = (selection == COL_RGB);
     RedrawView();
 }
 
+/* Herz des Spiels, vom Timer aufgerufen: vergangene Zeit in
+ * Physikschritte umsetzen, Kamera nachfuehren, nur Geaendertes
+ * malen, Ereignisse verarbeiten und den Timer neu stellen,
+ * solange das Spiel laeuft. */
 /* Ein Tick: Physik (so viele Schritte wie Ticks vergangen), dann
  * nur das Geaenderte zeichnen */
 @method GBFieldClass, MSG_GB_TICK
@@ -1468,23 +2059,38 @@ HandleEvents(word ev)
     word  ev = 0, i;
     sword ox, oy, nx, ny;
 
+    /* Dieser Timer ist verbraucht. Laeuft das Spiel nicht
+     * (Pause oder Kasten), endet der Tick hier und stellt keinen
+     * neuen Timer; Go und SetPause starten ihn wieder. */
     sTimerPending = FALSE;
     if (!Running()) return;
+    /* Vergangene Timer-Ticks seit dem letzten Mal bestimmen.
+     * Mindestens 1 Schritt, hoechstens 4: So bleibt das Spiel
+     * bei 60 Schritten je Sekunde, holt aber nach einem Stocken
+     * nicht unbegrenzt auf und rast nicht durch die Wand. */
     now = TimerGetCount();
     dt = now - sLast;
     sLast = now;
     if (dt < 1) dt = 1;
     if (dt > 4) dt = 4;                         /* nach Stockern nicht rasen */
 
+    /* Knall-Phase: keine Ballphysik, nur Animationszaehler und
+     * Stachelkugeln bewegen sich weiter, damit die Welt nicht
+     * einfriert. Alte Gegnerpositionen vorher merken. */
     if (sState == ST_DYING) {
         for (i = 0; i < nEnemy; i++) {
             drawnEX[i] = en[i].x;
             drawnEY[i] = en[i].y;
         }
+        /* So viele Schritte wie Ticks vergangen sind: Zaehler weiter,
+         * Gegner bewegen (MoveEnemies aus blogic.h). */
         while (dt--) {
             sAnim++;
             MoveEnemies();
         }
+        /* Knallrechteck um den Ballort neu malen und bewegte
+         * Stachelkugeln an alter und neuer Lage; alles andere bleibt
+         * stehen und wird nicht angefasst. */
         if (BeginDirect()) {
             nx = BALL_PX(bx);
             ny = BALL_PX(by);
@@ -1496,6 +2102,9 @@ HandleEvents(word ev)
             }
             EndDirect();
         }
+        /* Knall vorbei: Ohne Baelle Rekord pruefen und Spielende-
+         * Kasten zeigen; sonst Ball am letzten Kristall (respX/respY)
+         * wieder einsetzen. */
         if (sAnim >= DIE_TICKS) {
             if (!gLives) {
                 CheckRecord();
@@ -1504,6 +2113,9 @@ HandleEvents(word ev)
                 return;
             }
             /* weiter am letzten Kristall */
+            /* Ball an den Rueckkehrpunkt setzen, Sprungtaste loeschen
+             * (sonst huepft er gleich los), Zustand Spiel, Kamera auf
+             * den Ball zentrieren und alles neu malen. */
             PlaceBall(respX, respY);
             sKeys &= ~IN_JUMP;
             sState = ST_PLAY;
@@ -1511,27 +2123,44 @@ HandleEvents(word ev)
             CenterCamera();
             RedrawView();
         }
+        /* Waehrend der Knall-Phase den Timer in jedem Fall neu
+         * stellen; der Rueckweg oben (Spielende) tut es nicht. */
         ArmTimer();
         return;
     }
 
+    /* Normaler Spiel-Tick: alte Ball- und Gegnerpositionen
+     * merken, bevor die Physik sie veraendert, damit spaeter nur
+     * die Rahmen um alt und neu gemalt werden. */
     ox = drawnBX;
     oy = drawnBY;
     for (i = 0; i < nEnemy; i++) {
         drawnEX[i] = en[i].x;
         drawnEY[i] = en[i].y;
     }
+    /* Physikschritte mit den gedrueckten Tasten ausfuehren und
+     * Ereignisbits sammeln; bei Tod oder Ziel sofort aufhoeren,
+     * damit kein weiterer Schritt den Zustand noch veraendert. */
     while (dt-- && !(ev & (EV_DIE | EV_DONE))) {
         ev |= StepBall(sKeys);
     }
+    /* Kamera dem Ball nachfuehren (blogic.h, mit Totzone) und
+     * die Ansicht scrollen lassen; GEOS schiebt das Bild. */
     FollowCamera();
     ScrollView();
 
+    /* Ziel erreicht: Rekord pruefen und Ereignisse verarbeiten,
+     * die den Kasten zeigen; kein weiteres Malen in diesem Tick,
+     * und der Timer wird nicht neu gestellt. */
     if (ev & EV_DONE) {
         CheckRecord();
         HandleEvents(ev);
         return;
     }
+    /* Nur das Geaenderte malen: bewegte Stachelkugeln und den
+     * Ball an alter und neuer Lage. War der Ball noch nicht
+     * sichtbar (Levelstart, Rueckkehr), sein Rechteck einmal
+     * voll malen; 11 ist Ballradius plus 1 Punkt Rand. */
     if (BeginDirect()) {
         nx = BALL_PX(bx);
         ny = BALL_PX(by);
@@ -1547,18 +2176,32 @@ HandleEvents(word ev)
         }
         EndDirect();
     }
+    /* Klaenge, Anzeige, geaenderte Kacheln und Zustandswechsel
+     * aus den Ereignissen; danach Timer nur neu stellen, wenn
+     * das Spiel noch laeuft (nicht bei Pause oder Kasten). */
     HandleEvents(ev);
     if (Running()) ArmTimer();
 }
 
+/* Tastatur fuer das Spiel auswerten: Richtungstasten als
+ * IN_...-Bits in sKeys fuehren, Sondertasten sofort wirken
+ * lassen. character enthaelt Zeichen und Zeichensatz, flags
+ * Druck/Loslassen und Erstanschlag, state die Umschalttasten. */
 @method GBFieldClass, MSG_GB_KEY
 {
+    /* Zeichen und Art trennen: CS_CONTROL heisst Steuerzeichen
+     * (Pfeile, Eingabe, F-Tasten, Esc), rel ist das Loslassen,
+     * first der erste Anschlag (nicht die Wiederholung). */
     byte    lo = (byte) character;
     Boolean ctrl = ((character >> 8) == CS_CONTROL);
     Boolean rel = (flags & CF_RELEASE) != 0;
     Boolean first = (flags & CF_FIRST_PRESS) != 0;
     word    bit = 0;
 
+    /* Steuertasten: Pfeile setzen Richtungsbits; Eingabe heisst
+     * 'weiter' im Kasten, F1 oeffnet die Hilfe am Inhalts-
+     * verzeichnis, F2 neues Spiel, Esc Pause. Sondertasten
+     * wirken nur beim ersten Anschlag und kehren sofort zurueck. */
     if (ctrl) {
         switch (lo) {
         case VC_LEFT:  bit = IN_LEFT; break;
@@ -1577,6 +2220,9 @@ HandleEvents(word ev)
             if (first && (sState == ST_PLAY || sState == ST_DYING)) SetPause(!sPaused);
             return;
         }
+    /* Normale Zeichen als Ersatzsteuerung: Leertaste, W oder 8
+     * springen, A/4 links, D/6 rechts, P Pause. Gross- und
+     * Kleinschreibung gelten gleich. */
     } else {
         switch (lo) {
         case ' ':
@@ -1592,14 +2238,23 @@ HandleEvents(word ev)
             return;
         }
     }
+    /* Keine Spieltaste: Beim Druecken an den Inhalt weitergeben
+     * (@send MSG_META_FUP_KBD_CHAR), damit Menuekuerzel und
+     * Systemtasten noch funktionieren; Loslassen wird verworfen. */
     if (!bit) {
         if (!rel) @send GBContent::MSG_META_FUP_KBD_CHAR(character, flags, state);
         return;
     }
+    /* Loslassen loescht nur das Richtungsbit; die Physik sieht
+     * ab dem naechsten Tick, dass die Taste nicht mehr gedrueckt ist. */
     if (rel) {
         sKeys &= ~bit;
         return;
     }
+    /* Druecken setzt das Bit. Beim ersten Anschlag zusaetzlich:
+     * Pause aufheben, am Levelanfang starten oder im Endkasten
+     * mit der Sprungtaste weitergehen; danach Tasten loeschen,
+     * damit der Ball im neuen Level nicht gleich losrollt. */
     sKeys |= bit;
     if (first) {
         if (sPaused) {
@@ -1613,10 +2268,17 @@ HandleEvents(word ev)
     }
 }
 
+/* Mausklick ins Spielfeld: Fensterursprung merken, Klick als
+ * verarbeitet melden (MRF_PROCESSED), Tastaturfokus holen
+ * und wie die Weiter-Taste wirken: Pause aufheben oder im
+ * Kasten-Zustand weitergehen. Im laufenden Spiel tut der
+ * Klick ausser Fokus holen nichts. */
 @method GBFieldClass, MSG_META_START_SELECT
 {
     orgX = pself->VI_bounds.R_left;
     orgY = pself->VI_bounds.R_top;
+    /* GEOS mitteilen, dass der Klick erledigt ist und nicht
+     * weiter durch die Objekthierarchie wandern soll. */
     retVal->flags = MRF_PROCESSED;
     @send GBView::MSG_META_GRAB_FOCUS_EXCL();
     if (sPaused) SetPause(FALSE);
