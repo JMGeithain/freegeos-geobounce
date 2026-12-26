@@ -12,6 +12,14 @@
  *
  ***********************************************************************/
 
+/* Lesehilfe: Die Oberflaeche (geobounc.goc) laedt ein Level mit
+ * LoadLevel, ruft je Tick StepBall mit den Tasten-Bits und liest
+ * danach Ballage, Kamera und die dirty-Liste zum Neuzeichnen.
+ * Die EV_*-Bits des Schritts steuern Klang und Anzeige. Alles
+ * andere hier ist Hilfsarbeit: Kacheltests, Kamera, Beruehrung.
+ * Es gibt keine Gleitkomma-Rechnung; Ballage und Geschwindigkeit
+ * sind Festkomma mit 4 Bit Bruch (FX = 16), damit die Physik auf
+ * der Zielhardware ohne Coprozessor gleich laeuft wie im Test. */
 #define TILE        24
 #define FX          16          /* Festkomma: 1/16 Punkt */
 #define BALL_R      10
@@ -24,6 +32,14 @@
 #define WORLD_W     (MAX_COLS * TILE)
 #define WORLD_H     (MAX_ROWS * TILE)
 
+/* TILE = 24 Punkte je Kachel, Sichtfeld 480 x 288 Punkte, also
+ * 20 x 12 Kacheln. Die Karte darf groesser sein (bis 128 x 24),
+ * die Kamera zeigt einen Ausschnitt. BALL_R = 10: Der Ball ist
+ * mit 20 Punkten Durchmesser etwas kleiner als eine Kachel und
+ * passt so durch ein Kachel hohe Gaenge. MAX_DIRTY begrenzt die
+ * Liste geaenderter Kacheln; mehr als ein paar Ringe/Kristalle
+ * aendern sich in einem Tick nicht. Woher die Masse stammen,
+ * ist nicht vermerkt; sie passen zum Fenster der Oberflaeche. */
 /* Kacheln */
 #define T_EMPTY      0
 #define T_BRICK      1
@@ -39,11 +55,18 @@
 #define T_EXIT       11         /* Ausgang: zu, bis alle Ringe da sind */
 #define T_SPRING     12         /* Sprungfeder */
 
+/* Die Kachelnummern stehen so auch in gMap; T_RING_DONE und
+ * T_CRYSTAL_ON sind die schon benutzten Zustaende, damit die
+ * Oberflaeche sie anders malen kann und Interact sie nicht
+ * doppelt zaehlt. Dornen gibt es in vier Richtungen, weil die
+ * gefaehrliche Haelfte der Kachel von der Richtung abhaengt. */
 /* Eingabe */
 #define IN_LEFT     1
 #define IN_RIGHT    2
 #define IN_JUMP     4
 
+/* Eingabe als Bits, damit links+rechts+sprung gleichzeitig
+ * ankommen koennen; StepBall entscheidet die Reihenfolge. */
 /* Ereignisse eines Schritts (fuer Klang und Zeichnen) */
 #define EV_JUMP     0x0001
 #define EV_RING     0x0002
@@ -56,6 +79,9 @@
 #define EV_BUMP     0x0100
 #define EV_SCORE    0x0200
 
+/* Ereignisse als Bits, weil in einem Tick mehreres passieren
+ * kann (Ring und Ausgang offen, Tod und Punkt). EV_SCORE sagt
+ * der Oberflaeche nur: Punkteanzeige neu malen. */
 /* Physik (1/16 Punkt je Tick) */
 #define GRAV        7           /* 0,44 Punkte/Tick^2 */
 #define JUMP_V      118         /* Sprunghoehe gut 62 Punkte (2,5 Kacheln) */
@@ -69,15 +95,33 @@
 #define BOUNCE_MIN  64          /* ab hier springt der Ball beim Aufprall */
 #define GROUND_GRACE 4          /* so viele Ticks nach dem Aufsetzen springbar */
 
+/* Die Physikwerte sind aufeinander abgestimmt: JUMP_V gegen GRAV
+ * ergibt gut 62 Punkte Sprunghoehe, SPRING_V gut fuenf Kacheln.
+ * MAX_FALL = 10 Punkte/Tick bleibt unter der Kachelgroesse,
+ * damit der Ball nicht durch einen ein Kachel dicken Boden
+ * rutscht, bevor BoxSolid ihn sieht. Beschleunigung und Reibung
+ * sind am Boden staerker als in der Luft (direkteres Lenken,
+ * schnelleres Anhalten). BOUNCE_MIN trennt Landen von Abprallen,
+ * GROUND_GRACE gibt wenige Ticks Nachsicht beim Absprung, damit
+ * ein Sprung kurz nach dem Aufsetzen noch zaehlt. Die genauen
+ * Zahlen sind Spielgefuehl-Erfahrungswerte ohne vermerkte
+ * Herleitung; geprueft werden sie im Pruefstand (test/solve.c). */
 typedef struct {
     sword  x, y;                /* Mitte in Punkten */
     sbyte  dx, dy;
 } Enemy;
 
 #ifdef __GEOS__
+/* Eine Stachelkugel: Mitte in Punkten (kein Festkomma, sie
+ * bewegt sich genau einen Punkt je Tick) und Richtung dx/dy,
+ * von der immer nur eine Komponente ungleich null ist (H oder V
+ * im Leveltext). */
 #pragma code_seg("LogicCode")
 #endif
 
+/* Unter GEOS kommt die Logik in ein eigenes Codesegment
+ * (LogicCode), damit das Hauptsegment der Oberflaeche klein
+ * bleibt; im Host-Test gibt es das Pragma nicht. */
 static byte   gMap[MAX_ROWS][MAX_COLS];
 static word   gCols, gRows;
 static sdword bx, by;           /* Ballmitte in 1/16 Punkt */
@@ -95,6 +139,14 @@ static sword  camX, camY;       /* linke obere Ecke des Ausschnitts */
 static byte   dirtyC[MAX_DIRTY], dirtyR[MAX_DIRTY];
 static word   nDirty;
 
+/* Spielzustand: gMap ist die ganze Karte, gCols/gRows der davon
+ * benutzte Teil. bx/by sind die Ballmitte in 1/16 Punkt, bvx/bvy
+ * die Geschwindigkeit in 1/16 Punkt je Tick. bAir zaehlt die
+ * Ticks seit dem letzten Bodenkontakt und entscheidet ueber
+ * GROUND_GRACE, ob noch gesprungen werden darf. respX/respY ist
+ * der Rueckkehrpunkt (Start oder letzter Kristall), ringsLeft
+ * oeffnet bei null den Ausgang. camX/camY ist die linke obere
+ * Ecke des sichtbaren Ausschnitts in Punkten. */
 #define BALL_PX(v)  ((sword) ((v) >> 4))
 
 /* Kachel zu einer Punktlage, auch links/oberhalb der Karte richtig */
@@ -105,6 +157,9 @@ TileOf(sword p)
 }
 
 static void
+/* BALL_PX rechnet Festkomma in ganze Punkte um (Schieben statt
+ * Teilen; bei negativen Werten rundet es nach unten, was fuer
+ * die Kachelzuordnung in TileOf gesondert behandelt wird). */
 MarkDirty(word c, word r)
 {
     if (nDirty < MAX_DIRTY) {
@@ -115,6 +170,10 @@ MarkDirty(word c, word r)
 }
 
 static Boolean
+/* MarkDirty merkt eine geaenderte Kachel fuer das Teil-
+ * Neuzeichnen. Ist die Liste voll, wird der Eintrag verworfen;
+ * die Oberflaeche malt dann hoechstens eine Kachel zu spaet neu,
+ * der Spielzustand bleibt richtig. */
 TileSolid(sword c, sword r)
 {
     byte t;
@@ -145,6 +204,13 @@ BoxSolid(sword l, sword t, sword r, sword b)
 }
 
 static Boolean
+/* TileSolid entscheidet, was den Ball aufhaelt: Ziegel und
+ * Sprungfeder immer, der Ausgang nur, solange noch Ringe fehlen
+ * (geschlossene Tuer). Links/rechts und oben ist die Welt zu,
+ * unten offen - dort ist der Absturz der Fehler, kein Boden.
+ * BoxSolid prueft alle Kacheln unter einem Rechteck; der Ball
+ * wird als Rechteck behandelt, nicht als Kreis, was an Ecken
+ * etwas grosszuegiger ist, dafuer einfach und vorhersehbar. */
 SpringBelow(sword l, sword r, sword b)
 {
     sword c, rr = TileOf(b + 1);
@@ -168,6 +234,10 @@ PlaceBall(sword x, sword y)
 }
 
 static void
+/* SpringBelow sucht eine Feder in der Zeile direkt unter dem
+ * Ball. Getrennt von BoxSolid, weil die Feder zwar fest ist
+ * (TileSolid), beim Aufsetzen aber nicht landen, sondern
+ * wegschleudern soll; StepBall fragt sie erst im Landefall. */
 CenterCamera(void)
 {
     sword maxX = (sword) (gCols * TILE) - VIEW_W;
@@ -209,6 +279,16 @@ FollowCamera(void)
  * Liefert FALSE bei fehlerhaftem Level (kein Start, zu gross).
  */
 static Boolean
+/* CenterCamera setzt den Ausschnitt beim Levelstart und nach
+ * dem Rueckkehren mittig auf den Ball, an den Kartenraendern
+ * begrenzt. FollowCamera dagegen laesst den Ball in einem
+ * mittleren Fenster laufen und schiebt erst nach, wenn er es
+ * verlaesst (40 Punkte seitlich, 36/48 senkrecht; die senkrechte
+ * Asymmetrie gibt mehr Blick nach unten beim Fallen). So steht
+ * das Bild bei kleinen Bewegungen still. Die Randwerte sind
+ * Erfahrungswerte. maxX/maxY koennen negativ werden, wenn die
+ * Karte kleiner als das Sichtfeld ist; LoadLevel lehnt solche
+ * Level ab, darum reicht die Begrenzung auf >= 0 danach. */
 LoadLevel(const char *s)
 {
     word    c = 0, r = 0, i;
@@ -278,6 +358,16 @@ LoadLevel(const char *s)
 
 /* Stachelkugeln: 1 Punkt je Tick, kehren an festen Kacheln um */
 static void
+/* LoadLevel liest den Leveltext in einem Durchlauf: '|' beendet
+ * eine Zeile, gCols waechst auf die laengste Zeile, kurze Zeilen
+ * bleiben Luft (gMap ist vorher geleert). Start (S) und
+ * Stachelkugeln (H/V) werden keine Kacheln, sondern respX/respY
+ * bzw. en[]-Eintraege; der Start steht mit den Fuessen auf der
+ * Unterkante seiner Kachel. Ringe werden mitgezaehlt, damit
+ * ringsLeft und der Ausgang stimmen. Abgelehnt wird, was zu
+ * gross ist, keinen Start hat oder kleiner als das Sichtfeld
+ * ist (die Kamera koennte sonst nicht begrenzt werden). Mehr
+ * als MAX_ENEMY Kugeln werden still weggelassen. */
 MoveEnemies(void)
 {
     word   i;
@@ -304,6 +394,10 @@ MoveEnemies(void)
 
 /* Beruehrungen mit Dornen, Ringen usw. pruefen */
 static word
+/* MoveEnemies: Jede Kugel versucht einen Schritt; trifft ihr
+ * Rechteck (22 x 22 um die Mitte) etwas Festes, kehrt sie um,
+ * statt in die Wand zu laufen. Geprueft wird vor dem Setzen,
+ * darum bleibt sie immer in freiem Raum. */
 Interact(void)
 {
     sword  x = BALL_PX(bx), y = BALL_PX(by);
@@ -384,6 +478,17 @@ Interact(void)
 
 /* Ein Tick Physik. Liefert EV_...-Bits. */
 static word
+/* Interact prueft nach der Bewegung, was der Ball beruehrt.
+ * Sein Rechteck ist um 2-3 Punkte kleiner als der Ball, damit
+ * blosses Streifen nicht toetet oder sammelt. Dornen toeten nur
+ * in ihrer gefaehrlichen Kachelhaelfte (die OVERLAP-Rechtecke),
+ * Ringe zaehlen in einem Fenster um die Kachelmitte, der
+ * Kristall setzt den Rueckkehrpunkt neu, der Ausgang zaehlt nur
+ * bei allen Ringen und nahe der Mitte. Stachelkugeln toeten im
+ * Kreisabstand (quadriert verglichen, ohne Wurzel). Punkte:
+ * Ring und Kristall 500, Extraball 1000, Levelende 5000 - reine
+ * Zaehlwerte der Anzeige. EV_DONE wird erst am Ende bepunktet,
+ * damit ein gleichzeitiger Tod den Bonus nicht doppelt gibt. */
 StepBall(word input)
 {
     word   ev = 0;
@@ -391,6 +496,12 @@ StepBall(word input)
     sword  l, t, r, b, c;
     Boolean ground = (bAir <= GROUND_GRACE);
 
+    /* Reihenfolge eines Ticks: erst die Kugeln (damit Interact
+     * ihre neue Lage sieht), dann Eingabe und Schwerkraft, dann
+     * x- und y-Bewegung getrennt - getrennt, damit der Ball an
+     * einer Wand entlangrutschen kann, statt zu kleben. Zuletzt
+     * Interact an der endgueltigen Lage. ground wird vor der
+     * Bewegung aus bAir bestimmt, also aus dem vorigen Tick. */
     MoveEnemies();
 
     /* waagerecht */
@@ -419,6 +530,12 @@ StepBall(word input)
     if (bvy > MAX_FALL) bvy = MAX_FALL;
     if (bAir < 250) bAir++;
 
+    /* Bewegung je Achse: neue Lage ausrechnen, Ballrechteck
+     * dagegen pruefen, bei Treffer exakt an die Kachelkante
+     * zuruecksetzen und Geschwindigkeit loeschen. So bleibt der
+     * Ball nie in einer Wand stecken. EV_BUMP nur bei kraeftigem
+     * Anstoss (ueber 24 = 1,5 Punkte/Tick), sonst gaebe es bei
+     * jedem Anlehnen einen Ton. */
     /* x-Bewegung */
     nx = bx + bvx;
     l = (sword) (nx >> 4) - BALL_R;
@@ -438,6 +555,11 @@ StepBall(word input)
     }
     bx = nx;
 
+    /* Senkrecht entscheidet die Richtung: fallend auf Boden
+     * heisst landen (bAir = 0, Feder oder kleiner Abpraller mit
+     * einem Drittel der Geschwindigkeit), steigend an Decke
+     * heisst nur anhalten. Die Feder wird unter der Landezeile
+     * gesucht, weil ihre Kachel selbst der Boden ist. */
     /* y-Bewegung */
     ny = by + bvy;
     l = BALL_PX(bx) - BALL_R;
