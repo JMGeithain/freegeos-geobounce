@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   GeoBounce 1.0 fuer FreeGEOS
+ *  PROJEKT:   GeoBounce 1.0.3 fuer FreeGEOS
  *  DATEI:     blogic.h  -  Spiellogik (reines C, ohne GEOS-Aufrufe)
  *
  *  Wird von geobounce.goc eingebunden und vom Pruefstand (test/) mit

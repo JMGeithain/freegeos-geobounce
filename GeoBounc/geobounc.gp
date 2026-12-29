@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   GeoBounce 1.0 fuer FreeGEOS
+#  PROJEKT:   GeoBounce 1.0.3 fuer FreeGEOS
 #  DATEI:     geobounc.gp  -  Geode-Parameter fuer den GLUE-Linker
 #
 ##############################################################################

@@ -1,4 +1,8 @@
-# GeoBounce für FreeGEOS
+# GeoBounce 1.0.3 für FreeGEOS
+
+**Version 1.0.3 (29. Dezember 2026):** Ursache der Schraffur beim wiederholten Info-Öffnen behoben: Der GString des Info-Logos fehlte die Endemarke `GSEndString()` (die Programmsymbole hatten sie schon). Minimal-App unter ISUI 1280×1024: ohne Endemarke 8/8 Varianten mit Artefakten ab dem 2. Öffnen, mit Endemarke zweimal 5× pixelgleich sauber, Logo sichtbar und transparent. Nur diese eine Zeile im Logo plus Versionsnummer geändert, sonst unverändert. Lokal, nichts hochgeladen; Johannes' Retest entscheidet.
+
+Version 1.0.2 (28. Dezember 2026): Im Info-Fenster steht jetzt „Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)“; sonst unverändert.
 
 Der rote Ball springt durch Ziegelwelten – nach dem Vorbild von **„Bounce“**
 auf den Nokia-Handys und dem Nokia Communicator. Alle Ringe durchspringen,
@@ -9,9 +13,11 @@ Kristalle merken sich die Stelle, an der es weitergeht.
 
 ## Installation
 
-`fertig/geobounc.geo` (oder `geobouncec.geo`, die Fehlerprüf-Version) in den
-Ordner `WORLD` der FreeGEOS-Installation kopieren und im GeoManager
-„GeoBounce“ starten.
+`fertig/geobounc.geo` (30.858 Byte, oder `geobouncec.geo`, 36.926 Byte,
+die Fehlerprüf-Version – nur eine Fassung) in den Ordner `WORLD` der
+FreeGEOS-Installation kopieren, alte 1.0 ersetzen, PC/GEOS neu starten
+und im GeoManager „GeoBounce“ starten. Dazu `fertig/GBOUNH.000`
+(18.120 Byte, „GeoBounce Hilfe“) nach `USERDATA\HELP` kopieren.
 
 ## Steuerung
 
@@ -96,3 +102,30 @@ Kennung `GBNC`, Hersteller-ID 16506.
 
 ---
 2026 © by Möllerjaner – Johannes Möller, Syhra · Apache-2.0
+
+## Echte GeoWrite-Hilfe und F1-Fix 1.0.1 (25. Dezember 2026)
+
+Aus `hilfe/HILFE-VORSCHLAG.TXT` wurde die compilierte Hilfedatei
+`fertig/GBOUNH.000` („GeoBounce Hilfe“, 18.120 Byte) erzeugt
+(Berkeley-Systemschrift). Sie gehört nach `USERDATA\HELP`; F1 bzw. das
+Fragezeichen öffnet sie. Nur eine Sprachfassung mit demselben Langnamen
+darf dort liegen.
+
+In 1.0 blieb F1 wirkungslos: Das Programm löste die Hilfe noch selbst
+per `HelpSendHelpNotification()` aus – derselbe Mechanismus, mit dem
+GeoWeihnacht bis 1.3 bei installierter Hilfe mit KR-09 abstürzte (die
+Routine alloziert zuerst ihren Block, bewegliche Ressourcen können
+wandern, danach kopiert sie über alte Textzeiger). Seit 1.0.1 löst
+GeoBounce die Hilfe gar nicht mehr selbst aus: F1 geht an die
+Oberfläche weiter, die sie über `ATTR_GEN_HELP_FILE` und
+`ATTR_GEN_HELP_CONTEXT` „TOC“ öffnet – exakt der Weg des
+Fragezeichen-Knopfs, eine einzige Auslösung.
+
+![Hilfe per F1](bilder/hilfe-f1.png)
+
+In Basebox (800×600, normal und EC) geprüft: F1 öffnet die Hilfe,
+Contents/Scrollen/Schließen, Fragezeichen dieselbe Hilfe, Spielstart,
+Rollen/Springen, Pause, Info „Version 1.0.1“ mit ESC, sauberes
+Beenden. Builds normal und EC je 0 Warnungen/0 Fehler, alle 8 Level
+mit dem Prüfstand schaffbar. Noch nicht hochgeladen; Retest auf dem
+Zielsystem steht aus (siehe `TESTEN.TXT`).

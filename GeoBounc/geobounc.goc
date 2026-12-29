@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   GeoBounce 1.0 fuer FreeGEOS
+ *  PROJEKT:   GeoBounce 1.0.3 fuer FreeGEOS
  *  DATEI:     geobounc.goc
  *
  *  Der rote Ball springt durch Ziegelwelten - nach dem Vorbild von
@@ -13,6 +13,25 @@
  *  scrollt mit (MSG_GEN_VIEW_SET_ORIGIN), GEOS schiebt das Bild und
  *  laesst nur den neuen Streifen zeichnen. Pro Tick werden nur die
  *  Rahmen um Ball und Stachelkugeln neu gemalt.
+ *
+ *  Version 1.0.1 (25. Dezember 2026): F1 loeste die Hilfe noch
+ *  selbst aus (MSG_GB_KEY), wie GeoWeihnacht bis 1.3 - dort
+ *  stuerzte F1 mit KR-09 ab, sobald die Hilfedatei installiert
+ *  war, der Fragezeichen-Knopf oeffnete dieselbe Hilfe dagegen
+ *  sauber; bei GeoBounce 1.0 blieb F1 wirkungslos. Ursache: Der
+ *  eigene F1-Zweig rief HelpSendHelpNotification() mit den
+ *  String-Literalen "TOC" und HELP_FILE auf. Diese Routine
+ *  alloziert zuerst ihren Benachrichtigungs-Block - dabei
+ *  koennen bewegliche Ressourcen verschoben werden - und
+ *  kopiert die Texte erst danach ueber die alten Zeiger; sie
+ *  zeigen dann ins Leere. Darum loest GeoBounce die Hilfe jetzt
+ *  gar nicht mehr selbst aus: MSG_META_KBD_CHAR am Inhalt reicht
+ *  F1 per MSG_META_FUP_KBD_CHAR an die Oberflaeche weiter, und
+ *  die oeffnet die Hilfe selbst (wie beim Fragezeichen-Knopf)
+ *  ueber ATTR_GEN_HELP_FILE am Programmobjekt und
+ *  ATTR_GEN_HELP_CONTEXT "TOC" am Hauptfenster. Das Programm
+ *  uebergibt keine Textzeiger mehr, und es gibt nur noch eine
+ *  einzige Hilfe-Ausloesung, also kein Doppel-Oeffnen.
  *
  *  SPDX-License-Identifier: Apache-2.0
  *  2026 (c) Johannes Moeller, Syhra
@@ -36,12 +55,14 @@
  * @method definiert einen Empfaenger, @call ruft sofort auf und
  * wartet auf die Antwort, @send stellt die Nachricht nur in die
  * Warteschlange, @callsuper reicht an die Oberklasse weiter. */
-/* Einbindungen: stdapp bringt die Standard-Anwendungsklassen,
- * helpCC die Hilfe-Anbindung; timer, input, initfile und sound
- * sind die C-Schnittstellen fuer Timer, Tastaturflags, GEOS.INI
- * und Musik. string.h wird fuer die Textbausteine gebraucht. */
+/* Einbindungen: stdapp bringt die Standard-Anwendungsklassen;
+ * timer, input, initfile und sound sind die C-Schnittstellen
+ * fuer Timer, Tastaturflags, GEOS.INI und Musik. string.h wird
+ * fuer die Textbausteine gebraucht. helpCC.goh wird seit 1.0.1
+ * nicht mehr gebraucht: Die Hilfe loest allein die Oberflaeche
+ * aus (siehe F1 in MSG_META_KBD_CHAR), das Programm ruft keine
+ * Hilfe-Routine mehr selbst auf. */
 @include <stdapp.goh>
-@include <Objects/helpCC.goh>
 #include <timer.h>
 #include <string.h>
 #include <input.h>
@@ -290,7 +311,7 @@
 @object GenInteractionClass GBAboutDialog = {
     GI_visMoniker = "Info \237ber GeoBounce";
     GI_comp = @GBAboutLine1, @GBAboutLine2, @GBAboutLogoGlyph,
-              @GBAboutLine4, @GBAboutLine5, @GBAboutOK;
+              @GBAboutLine4, @GBAboutLine5, @GBAboutLine6, @GBAboutOK;
     GII_visibility = GIV_DIALOG;
     GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
     HINT_CENTER_CHILDREN_HORIZONTALLY;
@@ -300,10 +321,15 @@
  * schliesst den Dialog, HINT_DEFAULT_DEFAULT_ACTION macht OK
  * zur Eingabetaste. */
 @object GenGlyphClass GBAboutLine1 = { GI_visMoniker = "GeoBounce"; }
-@object GenGlyphClass GBAboutLine2 = { GI_visMoniker = "Version 1.0"; }
+@object GenGlyphClass GBAboutLine2 = { GI_visMoniker = "Version 1.0.3"; }
 @object GenGlyphClass GBAboutLogoGlyph = { GI_visMoniker = list { @MAboutLogo }; }
 @object GenGlyphClass GBAboutLine4 = { GI_visMoniker = "2026 \xa9 by M\x9allerjaner"; }
 @object GenGlyphClass GBAboutLine5 = { GI_visMoniker = "Johannes M\x9aller, Syhra"; }
+/* KI-Zeile (Johannes, 28. Dezember 2026): In jedem Info-Fenster steht
+ * jetzt woertlich, dass das Programm mit Hilfe von KI entstanden ist.
+ * Sie steht als letzte Textzeile vor dem OK-Knopf; Logo, die uebrigen
+ * Info-Zeilen und ESC/OK bleiben unveraendert. */
+@object GenGlyphClass GBAboutLine6 = { GI_visMoniker = "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"; }
 @object GenTriggerClass GBAboutOK = {
     GI_visMoniker = @VMO_CANCEL, "OK";
     GI_kbdAccelerator = @specificUI ESCAPE;    /* ESC-Taste */
@@ -792,6 +818,19 @@ PlaySnd(word snd)
  * (Druck/Loslassen, Erstanschlag) und state (Umschalttasten). */
 @method GBContentClass, MSG_META_KBD_CHAR
 {
+    /* F1 (1.0.1): nur beim ersten Druck an die Oberflaeche
+     * weiterreichen, die daraus ueber ATTR_GEN_HELP_FILE und
+     * ATTR_GEN_HELP_CONTEXT "TOC" die Hilfe oeffnet (siehe
+     * ausfuehrlich im Kopfkommentar). Wiederholung und
+     * Loslassen werden geschluckt, damit die Hilfe nicht
+     * mehrfach aufgeht. Mit Alt/Strg bleibt F1 eine normale
+     * Taste fuer die Oberklasse (Menuekuerzel). */
+    if ((character >> 8) == CS_CONTROL && (byte) character == VC_F1 &&
+        !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
+        if ((flags & CF_FIRST_PRESS) && !(flags & CF_RELEASE))
+            @send self::MSG_META_FUP_KBD_CHAR(character, flags, state);
+        return;
+    }
     /* Reine Umschalttasten (Shift, Strg allein) und alles mit
      * Alt/Strg gehoert dem System bzw. den Menuekuerzeln und geht
      * an die Oberklasse; der Rest ist Spieleingabe. */
@@ -2200,9 +2239,11 @@ HandleEvents(word ev)
     word    bit = 0;
 
     /* Steuertasten: Pfeile setzen Richtungsbits; Eingabe heisst
-     * 'weiter' im Kasten, F1 oeffnet die Hilfe am Inhalts-
-     * verzeichnis, F2 neues Spiel, Esc Pause. Sondertasten
-     * wirken nur beim ersten Anschlag und kehren sofort zurueck. */
+     * 'weiter' im Kasten, F2 neues Spiel, Esc Pause. F1 kommt
+     * hier gar nicht an: Der Inhalt reicht es an die Oberflaeche
+     * weiter, die die Hilfe oeffnet (1.0.1, siehe Kopfkommentar).
+     * Sondertasten wirken nur beim ersten Anschlag und kehren
+     * sofort zurueck. */
     if (ctrl) {
         switch (lo) {
         case VC_LEFT:  bit = IN_LEFT; break;
@@ -2210,9 +2251,6 @@ HandleEvents(word ev)
         case VC_UP:    bit = IN_JUMP; break;
         case VC_ENTER:
             if (first) Continue();
-            return;
-        case VC_F1:
-            if (first) HelpSendHelpNotification(HT_NORMAL_HELP, "TOC", HELP_FILE);
             return;
         case VC_F2:
             if (first) NewGame(0);
