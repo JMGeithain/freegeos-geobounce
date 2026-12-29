@@ -1,14 +1,15 @@
-GEOBOUNCE 1.0 FöR FREEGEOS
-==========================
+GEOBOUNCE 1.0.3 FöR FREEGEOS
+============================
 
 Der rote Ball springt durch Ziegelwelten - nach dem Vorbild von "Bounce"
 auf den Nokia-Handys und dem Nokia Communicator. Alle Ringe durchspringen,
 dann îffnet sich der Ausgang.
 
 INSTALLATION
-  geobounc.geo (oder geobouncec.geo, die FehlerprÅf-Version) in den Ordner
-  WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und im
-  GeoManager "GeoBounce" îffnen.
+  geobounc.geo (30.858 Byte, oder geobouncec.geo, 36.926 Byte, die
+  FehlerprÅf-Version - nur eine Fassung) in den Ordner WORLD der
+  FreeGEOS-Installation kopieren, alte 1.0 ersetzen, PC/GEOS neu
+  starten und im GeoManager "GeoBounce" îffnen.
 
 TASTEN
   Pfeil links/rechts       rollen (auch A/D oder 4/6)
@@ -39,4 +40,13 @@ MENöS
 
 GEOS.INI  [GeoBounce]  Level, Ton, Farben, RekordHoch, RekordTief
 
+Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)
 2026 (c) by Mîllerjaner - Johannes Mîller, Syhra
+
+HILFE: GBOUNH.000 (GeoBounce Hilfe, 18.120 Byte) aus fertig\ nach
+  USERDATA\HELP kopieren, F1 oder Fragezeichen oeffnet die Hilfe.
+
+NEU IN 1.0.1 (25. Dezember 2026)
+  F1 îffnet jetzt die Hilfe. In 1.0 blieb F1 wirkungslos, weil das
+  Programm die Hilfe noch selbst auslîste; jetzt geht F1 an die
+  OberflÑche weiter wie beim Fragezeichen-Knopf.

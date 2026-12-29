@@ -1,0 +1,27 @@
+GeoBounce 1.0.1 testen
+======================
+
+INSTALLATION
+  fertig\GEOBOUNC.GEO (30.858 Byte) ODER fertig\GEOBOUNCEC.GEO
+  (36.926 Byte, EC) nach WORLD kopieren - nur eine Fassung,
+  alte 1.0 ersetzen, PC/GEOS neu starten.
+  Dazu fertig\GBOUNH.000 (GeoBounce Hilfe, 18.120 Byte)
+  nach USERDATA\HELP kopieren.
+
+TEST (Reihenfolge einhalten, bei Fehler hier stoppen und
+Fehlercode/Screenshot melden)
+  1. GeoBounce starten, Level 1 erscheint.
+  2. Ins Fenster klicken, F1 drÅcken: Hilfe îffnet sich
+     (Inhaltsverzeichnis), kein Absturz. (In 1.0 blieb F1
+     wirkungslos.)
+  3. Contents anklicken, in der Hilfe scrollen, Hilfe
+     schlie·en.
+  4. "?" oben rechts: dieselbe Hilfe, wieder schlie·en.
+  5. Mit Pfeiltaste/Leertaste losspielen, Ball rollt und
+     springt; P = Pause, P = weiter. F1 auch im Spiel.
+  6. Spiel > Info Åber GeoBounce: Version 1.0.3, KI-Zeile vollstaendig sichtbar, ESC
+     schlie·t.
+  7. GeoBounce schlie·en.
+
+In Basebox (800x600, normal und EC) so geprÅft am
+25.12.2026; auf dem Zielsystem steht der Test noch aus.
