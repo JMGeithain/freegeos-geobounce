@@ -1,0 +1,36 @@
+# TOC | GeoBounce – Hilfe
+Der rote Ball springt durch Ziegelwelten, wie „Bounce“ auf den alten Nokia-Handys und dem Nokia Communicator.
+> Ziel -> Ziel
+> Steuerung -> Steuerung
+> Was im Level wartet -> Dinge
+> Bälle und Level -> Level
+> Optionen -> Optionen
+
+# Ziel | Ziel
+Spring durch alle goldenen Ringe eines Levels. Sobald der letzte Ring grau ist, öffnet sich das Gitter am Ausgang. Roll hinein – geschafft!
+
+# Steuerung | Steuerung
+* **Pfeil links und rechts:** rollen
+* **Pfeil hoch, Leertaste:** springen (gedrückt halten: weiterhüpfen)
+* **P oder Esc:** Pause
+* **Eingabe:** weiter, wenn ein Kasten erscheint
+* **F2:** neues Spiel
+Statt der Pfeile gehen auch A, D, W oder der Ziffernblock (4, 6, 8).
+
+# Dinge | Was im Level wartet
+* **Ring:** 500 Punkte
+* **Kristall:** merkt sich die Stelle. Nach einem Missgeschick geht es hier weiter (500 Punkte).
+* **Extraball:** ein Ball mehr (1000 Punkte)
+* **Sprungfeder:** wirft den Ball weit nach oben
+* **Dornen:** kosten einen Ball
+* **Stachelkugel:** wandert hin und her – nicht berühren!
+* **Ausgang:** 5000 Punkte
+
+# Level | Bälle und Level
+Du startest mit drei Bällen. Sind alle verbraucht, beginnt das Level mit drei neuen Bällen von vorn.
+Jedes erreichte Level bleibt freigeschaltet. Du findest es im Menü **Spiel** unter **Level wählen**.
+
+# Optionen | Optionen
+* **Ton an:** Klänge ein oder aus
+* **16 Farben:** für VGA-Treiber mit 16 Farben
+* **Echtfarben (RGB):** für 256 Farben und mehr

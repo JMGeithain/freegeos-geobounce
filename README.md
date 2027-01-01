@@ -105,9 +105,9 @@ Kennung `GBNC`, Hersteller-ID 16506.
 
 ## Echte GeoWrite-Hilfe und F1-Fix 1.0.1 (25. Dezember 2026)
 
-Aus `hilfe/HILFE-VORSCHLAG.TXT` wurde die compilierte Hilfedatei
+Aus `hilfe/geobounce.txt` wurde die compilierte Hilfedatei
 `fertig/GBOUNH.000` („GeoBounce Hilfe“, 18.120 Byte) erzeugt
-(Berkeley-Systemschrift). Sie gehört nach `USERDATA\HELP`; F1 bzw. das
+(mit `tools/hilfe.py`; Inhaltsverzeichnis mit blauen Pfeilen). Sie gehört nach `USERDATA\HELP`; F1 bzw. das
 Fragezeichen öffnet sie. Nur eine Sprachfassung mit demselben Langnamen
 darf dort liegen.
 
